@@ -22,8 +22,9 @@ How the second view works, what was found out about the game, and what was teste
 - `USRLOCALCITADEL=<folder>` (environment) makes the game keep its local settings in `<folder>/cfg`: here `settings/cfg`, copied once from the user's.
 - `multiwatch.json` holds a checksum of the game's files, our files and the settings, and size and time of every file that was put into the folder. If
   anything differs at the start, for example because a virus scanner has removed a DLL, the folder is renewed.
-- Nothing is written or deleted through links: a folder with a link in it is refused at every start, and files are always made new, never overwritten.
-  `remove` refuses a folder that contains anything else, and a complete game always.
+- Nothing is written or deleted through links: a second folder with a linked folder in it is refused at every start, and `play.py` makes files new
+  instead of writing into them. Only `multiwatch_window.txt` is written in place, by the DLL. `remove` refuses a folder that contains anything else,
+  and a complete game always.
 - What was chosen in the game is in `citadel/cfg/multiwatch_window.txt`: one line of JSON with only what differs from `settings.json`, for example
   `{"window":{"y":234}}`. So a change in `settings.json` still counts for everything else. The line from before there were options (`1 x y width hud open`)
   is still read. Anything unknown or impossible in the line is ignored. The script hands a change over once a second and the DLL writes it every 32
