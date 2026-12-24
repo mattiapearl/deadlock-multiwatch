@@ -1,0 +1,5 @@
+game/
+game-test/
+build/
+__pycache__/
+.pytest_cache/

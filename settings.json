@@ -1,0 +1,58 @@
+{
+  "game": "",
+  "folder": "game",
+  "start_options": "",
+  "window": {
+    "open": true,
+    "x": 1200,
+    "y": 240,
+    "width": 640,
+    "hud": true,
+    "bar": "always",
+    "border": 1,
+    "border_color": "#FFEFD740",
+    "corners": 0,
+    "shadow": 12,
+    "shadow_strength": 63,
+    "shadow_color": "#000000",
+    "buttons": "pointer"
+  },
+  "show": {
+    "name": true,
+    "health": true,
+    "level": true,
+    "souls": true,
+    "abilities": true,
+    "active_items": true,
+    "passive_items": true,
+    "items": true,
+    "status": true
+  },
+  "keys": {
+    "toggle": "v",
+    "next": "period",
+    "previous": "comma",
+    "swap": "x",
+    "hud": "h",
+    "size": "",
+    "options": "o",
+    "player_1": "pad_1",
+    "player_2": "pad_2",
+    "player_3": "pad_3",
+    "player_4": "pad_4",
+    "player_5": "pad_5",
+    "player_6": "pad_6",
+    "player_7": "pad_7",
+    "player_8": "pad_8",
+    "player_9": "pad_9",
+    "player_10": "pad_0",
+    "player_11": "pad_minus",
+    "player_12": "pad_plus"
+  },
+  "view": {
+    "shadows": true,
+    "decals": true,
+    "screenspace_particles": false,
+    "volumetric_fog": false
+  }
+}
