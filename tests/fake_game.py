@@ -17,6 +17,8 @@ HALVES, SMALL = [[0, 0, 120, 240], [120, 0, 120, 240]], [[176, 10 + 66 * i, 56, 
 SETUPS = [('Side by side', 'F5', HALVES), ('Two small windows', 'F6', [[0, 0, 240, 240]] + SMALL[:2]), ('Main view and two', 'F7', [[0, 0, 160, 240], [160, 0, 80, 120], [160, 120, 80, 120]]),
           ('Four parts', 'F8', [[x, y, 120, 120] for y in (0, 120) for x in (0, 120)]), ('Six parts', '', [[x, y, 80, 120] for y in (0, 120) for x in (0, 80, 160)])]
 
+LOOKS = build.choices({})['styles']
+
 
 class Match:
     def __init__(self, names):
@@ -24,6 +26,7 @@ class Match:
         self.views = [dict(k=k, player=player, free=0) for k, player in enumerate((3, 8, 5, 12, 1, 9))]
         self.setups = [dict(name=name, key=key, views=views) for name, key, views in SETUPS]
         self.options = {name: rule['default'] for name, rule in OPTIONS.items()}
+        self.own = None                                                      # the look made by hand
         self.before = {}                                                     # the last thickness, for switching on again
         self.state = dict(selected=0, sound=0, windows=True, split=True, larger=True, hud=True, clean=False, messages=True, max=6, setup=0, blocked=False)
         self.setup('3')
@@ -94,11 +97,29 @@ class Match:
         if what in ('hud', 'clean', 'messages'):
             self.state[what] = value not in (False, 'none')
 
+    def look(self, n):
+        """the options of a ready-made look"""
+        given = {name.replace('_', ''): value for part in ('window', 'show') for name, value in LOOKS[n - 1].get(part, {}).items()}
+        return {name: given.get(name, rule['default']) for name, rule in OPTIONS.items() if name not in ('hud', 'clean', 'soundfollows', 'guide')}
+
+    def style(self, n):
+        now = self.screen()
+        if n not in ('0', 'own'):
+            chosen = self.look(int(n))
+        elif now['own']:
+            chosen = self.own if now['style'] else now['options']
+        else:
+            raise LookupError
+        if not now['style']:
+            self.own = {name: now['options'][name] for name in self.look(1)}
+        self.options.update({name: chosen[name] for name in self.look(1)})
+        self.state.update(hud=True, clean=False, messages=chosen['messages'] != 'none')
+
     def do(self, order):
         """carries out an order; like the game it passes over what it does not know, and says so"""
         word, *rest = order.split() or ['']
         now = self.views[self.state['selected']]['player']
-        actions = dict(setup=self.setup, set=self.set, add=self.add, close=self.close, player=self.player, main=self.main, free=self.free,
+        actions = dict(setup=self.setup, style=self.style, set=self.set, add=self.add, close=self.close, player=self.player, main=self.main, free=self.free,
                        next=lambda: self.player(now + 1), previous=lambda: self.player(now - 1), tiles=lambda: self.switch('larger'),
                        select=lambda k: self.state.update(selected=int(k)), sound=lambda k: self.state.update(sound=int(k)),
                        **{name: lambda name=name: self.switch(name) for name in ('windows', 'split', 'hud', 'clean', 'messages')})
@@ -110,8 +131,10 @@ class Match:
 
     def screen(self):
         places = self.places if self.state['windows'] else [[0, 0, 240, 240]]
+        options = {**self.options, 'hud': self.state['hud'], 'clean': self.state['clean'], 'messages': ('none', 'all')[self.state['messages']]}
+        style = next((n for n in range(1, len(LOOKS) + 1) if self.look(n).items() <= options.items()), 0)
         return dict(players=self.players, views=[dict(view, x=x, y=y, w=w, h=h) for view, (x, y, w, h) in zip(self.views, places)], setups=self.setups,
-                    options={**self.options, 'hud': self.state['hud'], 'clean': self.state['clean'], 'messages': ('none', 'all')[self.state['messages']]}, **self.state)
+                    options=options, styles=[look['name'] for look in LOOKS], style=style, own=bool(self.own) or not style, **self.state)
 
 
 def main(args):

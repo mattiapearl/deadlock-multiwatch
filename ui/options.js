@@ -32,6 +32,7 @@ function mwOptions(rules, settings, about) {
             chosen.setups = [];
             for (const given of data.setups) add(given);
         }
+        if (typeof Object(data).own === 'object' && data.own) own = special((group, name) => Object(Object(data.own)[group])[name]);
     }
     function complete(rules, given) {           // the same in small, for a setup or one of its views
         const out = {};
@@ -67,6 +68,7 @@ function mwOptions(rules, settings, about) {
             if (chosen[group][name] !== settings[group][name]) (out[group] = out[group] || {})[name] = chosen[group][name];
         });
         if (JSON.stringify(chosen.setups) !== JSON.stringify(settings.setups)) out.setups = chosen.setups.map(shorten);
+        if (own) out.own = own;
         return JSON.stringify(out);
     }
     function setKey(what, key) {                // what: an action, or the number of a setup. A key does one thing
@@ -96,8 +98,37 @@ function mwOptions(rules, settings, about) {
         const value = typeof now !== 'number' ? word === 'team' ? word : '#' + word.toUpperCase() : /^\d{1,3}$/.test(word) ? Number(word) : NaN;
         return fits(rule, value) ? value : undefined;
     }
+    // Styles: ready-made looks. A style sets everything that is seen in and around the views at once; what it does not mention is as in
+    // settings.json. A look made by hand is kept when a style takes its place: that is style 0.
+    const NOT_STYLED = ['hud', 'clean', 'sound_follows', 'guide'], styled = Object.values(looks).filter(([, name]) => !NOT_STYLED.includes(name));
+    let own = null;
+    function special(value) {                   // what differs from settings.json, in groups like a style
+        const out = {};
+        for (const [group, name] of styled) {
+            const now = value(group, name);
+            if (fits(rules[group][name], now) && now !== settings[group][name]) (out[group] = out[group] || {})[name] = now;
+        }
+        return out;
+    }
+    const alike = (a, b) => styled.every(([group, name]) => a(group, name) === b(group, name));
+    const of = (style) => (group, name) => { const value = Object(style[group])[name]; return value === undefined ? settings[group][name] : value; };
+    const present = (group, name) => chosen[group][name];
+    const style = () => settings.styles.findIndex((given) => alike(of(given), present)) + 1;           // the one that is on; 0: a look made by hand
+    const hasOwn = () => !!own || !style();
+    function useStyle(n) {
+        const given = n ? settings.styles[n - 1] : style() && own, value = given && of(given);
+        if (value) {
+            if (!style()) own = special(present);
+            for (const [group, name] of styled) chosen[group][name] = value(group, name);
+        }
+        Object.assign(chosen.window, { hud: true, clean: false });
+    }
+    function styleOf(word) {                    // the style that an order means, by number or name; "own" is the look made by hand
+        if (word === 'own' || word === '0') return hasOwn() ? 0 : undefined;
+        return word && settings.styles.findIndex((given, i) => word === String(i + 1) || word === plain(given.name)) + 1 || undefined;
+    }
     const keyName = (key) => SIGNS[key] || key.replace('pad_', 'num ').toUpperCase();
-    return { rules, about, chosen, looks, load, line, set, setKey, reset, resetSetups, make, add, rename, meant, keyName };
+    return { rules, about, chosen, looks, load, line, set, setKey, reset, resetSetups, make, add, rename, meant, style, styleOf, useStyle, hasOwn, styles: settings.styles, keyName };
 }
 
 // The parts of a split screen with `count` pictures, in 1/240 of the screen: [x, y, width, height]. The first one is the main picture, which can

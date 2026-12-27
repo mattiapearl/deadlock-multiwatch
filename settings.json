@@ -32,7 +32,8 @@
     "messages": "all",
     "clean": false,
     "sound": 0,
-    "sound_follows": false
+    "sound_follows": false,
+    "guide": true
   },
   "places": {
     "window_2": "",
@@ -91,6 +92,11 @@
     {"name": "One large, two small", "key": "f9", "split": true, "tiles": "main", "views": [{}, {}, {}]},
     {"name": "Left team", "key": "f10", "split": true, "views": [{"player": 1}, {"player": 2}, {"player": 3}, {"player": 4}, {"player": 5}, {"player": 6}]},
     {"name": "Right team", "key": "f11", "split": true, "views": [{"player": 7}, {"player": 8}, {"player": 9}, {"player": 10}, {"player": 11}, {"player": 12}]}
+  ],
+  "styles": [
+    {"name": "Simple", "show": {"level": false, "souls": false, "active_items": false, "passive_items": false, "items": false, "buffs": false, "crosshair": false, "stamina": false, "casts": false}},
+    {"name": "Full"},
+    {"name": "Stream", "window": {"bar": "inside", "inside": "name", "border": 2, "border_color": "team", "buttons": "never", "box": "hidden", "messages": "none"}}
   ],
   "dock": {
     "on": true,

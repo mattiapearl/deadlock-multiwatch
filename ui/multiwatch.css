@@ -155,6 +155,23 @@
 .MwName:focus { border: 1px solid #69E799; background-color: #000000; }
 .MwSetup .MwKey { width: 96px; }
 .MwSure { background-color: #D73232; }
+#MwStartTab.MwOn { background-color: #2B7047; }
+#MwOptions #MwNobody { width: 100%; height: 26px; }
+#MwChoices { width: 100%; flow-children: right-wrap; }        /* ready-made arrangements, each with its name and key */
+.MwChoice { width: 150px; height: 58px; flow-children: right; }
+.MwChoice .MwDrawing { width: 66px; height: 38px; margin: 2px 8px 0px 0px; vertical-align: top; }
+.MwChoice:hover .MwDrawing, .MwChoice.MwOn .MwDrawing { border: 1px solid #69E799; }
+.MwAbout { width: 74px; height: 100%; flow-children: down; }
+#MwOptions .MwAbout Label { max-width: 74px; max-height: 32px; font-size: 14px; line-height: 16px; text-overflow: ellipsis; }
+#MwOptions .MwChoice.MwOn Label { color: #69E799; }
+/* a key, with the look of the game's own */
+#MwOptions Label.MwCap, #MwOptions .MwChoice.MwOn Label.MwCap { min-width: 20px; height: 17px; padding: 0px 4px 0px 4px; margin-top: 2px; border-radius: 3px; background-color: #ADA496; color: #11140E; font-size: 12px; line-height: 17px; text-align: center; }
+#MwFirstKeys { width: 100%; }
+#MwFirstKeys .MwLine { width: 220px; flow-children: none; }
+#MwFirstKeys .MwLine Label { vertical-align: center; }
+#MwOptions #MwFirstKeys .MwKeyName { width: fit-children; max-width: 48px; margin-top: 0px; text-overflow: clip; text-shadow: none; }
+#MwFirstKeys .MwGameKey { width: 48px; text-align: left; }
+#MwOptions #MwFirstKeys .MwKeyText { width: 180px; margin-left: 40px; }
 #MwOptions #MwDock { width: 100%; font-size: 14px; opacity: 0.6; margin-top: 6px; }
 .MwHudOff .MwOfHud { opacity: 0.4; }
 #MwOptions Label.MwHeading { height: 26px; font-size: 14px; opacity: 0.6; }

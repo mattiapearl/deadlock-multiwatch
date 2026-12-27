@@ -456,7 +456,7 @@ def test_the_page_has_a_control_for_everything_in_the_overlay():
     page, plain = DOCK.with_name('dock.html').read_text('utf-8'), lambda name: name.replace('_', '')
     window = {plain(name): rule for name, rule in build.CHOICES['window'].items()}
     switches = re.findall(r'data-option="(\w+)" aria-pressed', page)
-    assert sorted(switches) == sorted([plain(name) for name in build.CHOICES['show']] + ['hud', 'border', 'corners', 'shadow'])
+    assert sorted(switches) == sorted([plain(name) for name in build.CHOICES['show']] + ['guide', 'hud', 'border', 'corners', 'shadow'])
     for name in ('bar', 'inside', 'insidecorner', 'insidecontrols', 'buttons', 'box'):
         assert sorted(re.findall(rf'data-option="{name}" data-value="(\w+)"', page)) == sorted(map(plain, window[name]['values'])), name
     for name in ('border', 'corners', 'shadow', 'shadowstrength'):
@@ -476,7 +476,7 @@ def test_every_part_of_the_drawing_can_be_clicked():
             assert part == other or apart, f'{part} and {other} cover each other'
 
 
-@pytest.mark.parametrize('words', ['set/items', 'set/insidecorner/outer', 'set/shadowstrength/50', 'set/bordercolor/ffefd740'])
+@pytest.mark.parametrize('words', ['style/stream', 'set/items', 'set/insidecorner/outer', 'set/shadowstrength/50', 'set/bordercolor/ffefd740'])
 def test_an_option_reaches_the_game(dock, game, words):
     assert dock.ask('/do/' + words)[0] == 200 and game.orders == [words.replace('/', ' ')]
 

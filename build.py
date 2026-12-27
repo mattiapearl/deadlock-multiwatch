@@ -49,7 +49,8 @@ CHOICES = {                                                                     
                'box': dict(default='game', values=['game', 'own', 'hidden']), 'box_corner': dict(default='right', values=['left', 'right']),      # the game's "Spectating" with the keys
                **{'box_' + part: dict(default=True) for part in ('name', 'state', 'setups', 'keys', 'game_keys')},
                'messages': dict(default='all', values=['all', 'no_warnings', 'none']), 'clean': dict(default=False),
-               'sound': dict(default=0, min=0, max=WINDOWS - 1), 'sound_follows': dict(default=False)},     # the view that is heard, or always the active one
+               'sound': dict(default=0, min=0, max=WINDOWS - 1), 'sound_follows': dict(default=False),      # the view that is heard, or always the active one
+               'guide': dict(default=True)},                                    # the page to start with opens by itself, once
     'places': {f'window_{n}': dict(default='', pattern=PLACE) for n in range(2, WINDOWS)},
     'show': {name: dict(default=True) for name in ('name', 'health', 'level', 'souls', 'abilities', 'active_items', 'passive_items', 'items', 'buffs', 'crosshair', 'stamina', 'casts', 'status')},
     'keys': {name: dict(default=key, values=KEYS) for name, key in
@@ -66,6 +67,11 @@ STANDARD = [{'name': 'Main view only', 'key': 'f5', 'views': [{}]}, {'name': 'On
             {'name': 'One large, two small', 'key': 'f9', 'split': True, 'tiles': 'main', 'views': [{}, {}, {}]},
             {'name': 'Left team', 'key': 'f10', 'split': True, 'views': [{'player': n} for n in range(1, 7)]},
             {'name': 'Right team', 'key': 'f11', 'split': True, 'views': [{'player': n} for n in range(7, 13)]}]      # as in settings.json
+STYLED = {'window': {name: rule for name, rule in CHOICES['window'].items() if name not in (
+              'open', 'views', 'split', 'tiles', 'x', 'y', 'width', 'hud', 'clean', 'sound', 'sound_follows', 'guide')}, 'show': CHOICES['show']}
+STYLES = [{'name': 'Simple', 'show': dict.fromkeys(('level', 'souls', 'active_items', 'passive_items', 'items', 'buffs', 'crosshair', 'stamina', 'casts'), False)},
+          {'name': 'Full'},
+          {'name': 'Stream', 'window': {'bar': 'inside', 'inside': 'name', 'border': 2, 'border_color': 'team', 'buttons': 'never', 'box': 'hidden', 'messages': 'none'}}]
 DOCK = {'dock': {'on': dict(default=True), 'port': dict(default=8790, min=1024, max=65535), 'password': dict(default='', pattern='^[A-Za-z0-9_-]{0,64}$')}}
 VIEW = {'view': {'shadows': dict(default=True), 'decals': dict(default=True),    # what is drawn in the other pictures; part of the layout, so not to be changed in the game
                  'screenspace_particles': dict(default=False), 'volumetric_fog': dict(default=False)}}
@@ -105,12 +111,28 @@ def setups(given):
     return result
 
 
+def styles(given):
+    """ready-made looks; what a style does not mention is as in the groups window and show"""
+    if not isinstance(given, list) or len(given) > 6:
+        raise ValueError('"styles" must be a list of at most 6 styles')
+    result = []
+    for n, style in enumerate(given, 1):
+        name = style.get('name') if isinstance(style, dict) else None
+        if not name or not fits(SETUPS['setup']['name'], name):
+            raise ValueError(f'style {n} must have a "name" of 1 to 24 characters')
+        if set(style) - {'name', *STYLED}:
+            raise ValueError(f'there is no "{min(set(style) - {"name", *STYLED})}" in style {n}')
+        result.append({'name': name, **{part: {key: value for key, value in group(style[part], rules, f'"{part}" of style {n}').items() if key in style[part]}
+                                        for part, rules in STYLED.items() if part in style}})
+    return result
+
+
 def choices(settings, groups=CHOICES):
     """these groups as settings.json has them; what is missing gets its default, what is not possible is an error"""
     result = {name: group(settings.get(name, {}), rules, f'"{name}"') for name, rules in groups.items()}
     if 'keys' not in groups:
         return result
-    result['setups'] = setups(settings.get('setups', STANDARD))
+    result['setups'], result['styles'] = setups(settings.get('setups', STANDARD)), styles(settings.get('styles', STYLES))
     keys = [(f'"{name}"', result['keys'], name, name in settings.get('keys', {})) for name in result['keys']]
     keys += [(f'setup {n}', setup, 'key', 'setups' in settings) for n, setup in enumerate(result['setups'], 1)]
     given, used = {place[name] for _, place, name, own in keys if own}, {}

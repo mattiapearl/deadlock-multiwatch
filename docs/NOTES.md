@@ -6,7 +6,7 @@ How the extra views work, what was found out about the game, and what was tested
 
 | File | Job |
 |---|---|
-| `Multiwatch.bat`, `play.py` | make and renew the second game folder, start the game from it |
+| `Multiwatch.bat`, `play.py` | look for Python, start Steam, make and renew the second game folder, start the game from it |
 | `patcher.py` | patches copies of `client.dll`, `server.dll`, `engine2.dll`; finds every place by itself |
 | `native/multiwatch.c` | the code added to `client.dll` (compiled: `native/multiwatch.obj`; rebuild with `native\build.bat`) |
 | `ui/multiwatch.js`, `ui/multiwatch.css` | the views: windows and split screen, title bars, moving, resizing, keys, small HUDs, buttons below the portraits, setups, notices, our own spectator box; the orders of the dock; the options panel and its line in the Esc menu |
@@ -20,6 +20,10 @@ How the extra views work, what was found out about the game, and what was tested
 
 - Only the programs (`bin/win64`, `citadel/bin/win64`), `gameinfo.gi`, `steam.inf` and our files are in it. In `gameinfo.gi` its own folders come first,
   then every folder of the normal installation. The game puts its own folder before each of these paths, so they must be relative: same drive.
+  With the mod on another drive the folder is therefore `deadlock-multiwatch` on the game's drive, unless `settings.json` names a place.
+- `play.py` waits until somebody is signed in to Steam (`ActiveUser` in the registry is not 0) and starts Steam for that if it has to. For a minute after
+  the start it looks whether the game ends with an error, so that nobody is left without an explanation.
+- `Multiwatch.bat` explains two things itself, because `play.py` cannot run then: no Python, and a double-click inside a ZIP file that is not unpacked.
 - `USRLOCALCITADEL=<folder>` (environment) makes the game keep its local settings in `<folder>/cfg`: here `settings/cfg`, copied once from the user's.
 - `multiwatch.json` holds a checksum of the game's files, our files and the settings, and size and time of every file that was put into the folder. If
   anything differs at the start, for example because a virus scanner has removed a DLL, the folder is renewed. Everything is built first, in a temporary
@@ -267,7 +271,7 @@ Seasonal snow (`r_citadel_snow`) belongs to the drawing path of the main picture
   there), `place` (`"x y width"`) and `camera` (`"x y z pitch yaw"`, a free camera that stands there). `SETUPS` in `build.py` holds the possible values.
 - Keys, console commands, buttons and the dock all end in `obey(text)` or in the same functions behind it. The orders: `setup N`, `setup next`, `setup previous`,
   `setup save`, `setup update N`, `windows`, `split`, `tiles`, `add`, `close K`, `select K`, `next`, `previous`, `player N K`, `main K`, `sound K`, `free K`, `hud`, `clean`,
-  `messages`, `set OPTION VALUE`. N is the portrait from the left (1 to 12) or the setup, K the view (0 = main view; without K the active one). As an
+  `messages`, `style N`, `set OPTION VALUE`. N is the portrait from the left (1 to 12) or the setup, K the view (0 = main view; without K the active one). As an
   address: `/do/player/7/2`.
 - `set` changes one of the options in `window` or `show`: `set items off`, `set bar inside`, `set border 4`, `set bordercolor 69e799`. An order has only a to z,
   0 to 9 and spaces, so names and values are written without `_` and `#` (`looks` in `ui/options.js` translates). Without a value a switch changes over, a
@@ -279,6 +283,13 @@ Seasonal snow (`r_citadel_snow`) belongs to the drawing path of the main picture
 - **The same settings are in two places on purpose** (decided on 26 December 2026): the options window in the game needs no second screen and no browser, and
   the page changes them without covering the picture. Both use the same `set`. So a new option needs an entry in `CHOICES` (`build.py`) and in `looks`, and a
   control in both, in `ui/multiwatch.js` and in `dock/dock.html`. `tests/test_dock.py` compares the page with `CHOICES` and fails when a control is missing there.
+- **Ready-made looks** are the list `styles` in `settings.json`: a name, and what differs from `window` and `show` there. `STYLED` in `build.py` says which
+  options a look may hold; it leaves out places, views, sound, the clean picture and the start page. `style N` or `style NAME` puts one on. A look is not
+  a state of its own: the page and the dock compare the options with each look and light the one that fits. What somebody has set by hand is kept beside
+  them, and `style 0` or `style own` brings it back.
+- **The page Start here** of the options opens by itself as soon as there is somebody to show, and `guide` is then set to off. It is behind the picture that
+  the game shows at the beginning of a replay, and there when that ends. The page's arrangements are the first six setups that exist, so it follows
+  changes to them.
 - `obey()` gives `false` for an order with a mistake or one that is not possible, and then nothing has changed.
 - A setup for certain players waits up to 5 seconds until their portraits are there. A dead player cannot be put into the main view: the setup says who it
   waits for, and stops waiting as soon as somebody chooses another player. With *sound follows the active view* the view that a setup hears becomes the active one.
@@ -314,6 +325,9 @@ function is called and no longer at the bytes around it.
   inside the picture, also in a very small window; map, mid-boss bar, health bars beside the heroes; notices; all options pages; closing, moving and
   resizing with the mouse; line in the Esc menu.
 - Live broadcasts of a normal match and of a Street Brawl match (20 items, 5 active): one window, split screens with two, four and six pictures.
+- The start for newcomers, in version 6965 from `Multiwatch.bat` on with untouched settings: Steam closed and Steam running, the page Start here by itself, its
+  arrangements, looks and switch with the mouse, the same page in the hideout, the look and the arrangement kept after a restart. Not tried: a computer
+  without Python, and the ZIP file from GitHub (both only offline, with stand-ins).
 - With one window only, before there were several views: keys while typing a chat message, everything kept after a restart, options in the hideout, the spectator
   slot of a match with bots on this computer (107 random changes in 45 s without a crash). The changed parts were not looked at there again.
 - Field of view of a split screen without `r_aspectratio` (the `gameinfo.gi` used here has 2.30): how large the picture is in the main view and in the first

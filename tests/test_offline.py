@@ -325,14 +325,17 @@ def test_options_read_the_line_of_the_version_without_options(options):
     assert window['y'] == build.CHOICES['window']['y']['default']               # -20 is not possible
 
 
+SETTINGS = {group: value for group, value in build.choices({}).items() if group != 'styles'}           # the styles are not something to choose from game to game
+
+
 @pytest.mark.parametrize('line', ['null', '7', '[]', '{"window": 5, "nonsense": {"x": 1}}', '{"window": {"border": 99, "x": "5", "bar": "top", "hud": 1, "corners": null}}',
                                   '{"keys": {"next": "space"}, "show": {"name": "no"}, "__proto__": {"window": {"border": 3}}}'])
 def test_options_leave_out_what_is_not_possible(options, line):
-    assert options(f'o.load({json.dumps(line)}); out = o.chosen') == build.choices({})
+    assert options(f'o.load({json.dumps(line)}); out = o.chosen') == SETTINGS
 
 
 def test_a_damaged_line_changes_nothing(options):
-    assert options('''try { o.load('{"window": {"bor') } catch (e) {} out = o.chosen''') == build.choices({})
+    assert options('''try { o.load('{"window": {"bor') } catch (e) {} out = o.chosen''') == SETTINGS
 
 
 def test_a_key_does_one_thing(options):
@@ -372,6 +375,62 @@ def test_settings_file_lists_all_choices():
 
 SETUP = {'name': 'Mid boss', 'key': 'f13', 'split': True, 'tiles': 'main', 'hud': False, 'sound': 1,
          'views': [{'player': 0, 'place': '', 'camera': ''}, {'player': 7, 'place': '', 'camera': '-120 3500 700.5 25 -90.25'}]}
+
+
+SIMPLE = {name: False for name in ('level', 'souls', 'active_items', 'passive_items', 'items', 'buffs', 'crosshair', 'stamina', 'casts')}
+STREAM = {'bar': 'inside', 'inside': 'name', 'border': 2, 'border_color': 'team', 'buttons': 'never', 'box': 'hidden', 'messages': 'none'}
+
+
+def test_ready_made_looks(options):
+    """everything that a look does not mention is as in settings.json; the one there at the start is Full"""
+    names, first, simple, stream, full = options("""const look = () => ({ n: o.style(), ...JSON.parse(o.line()) }); out = [o.styles.map((s) => s.name), look()];
+        for (const n of [1, 3, 2]) { o.useStyle(n); out.push(look()); }""")
+    assert names == ['Simple', 'Full', 'Stream'] and first == full == {'n': 2}
+    assert simple == {'n': 1, 'show': SIMPLE} and stream == {'n': 3, 'window': STREAM}
+
+
+def test_a_look_made_by_hand_can_be_had_again(options):
+    """also the next time, and after a change of another look; what is not part of a look stays"""
+    out = options("""const now = () => [o.style(), o.hasOwn(), o.chosen.window.border, o.chosen.show.items, o.chosen.show.souls, o.chosen.window.width]; out = [now()];
+        o.set('window', 'border', 3); o.set('show', 'items', false); o.set('window', 'width', 40); out.push(now()); o.useStyle(1); out.push(now()); o.useStyle(3); out.push(now());
+        const next = make(); next.load(o.line()); next.useStyle(0); out.push([next.style(), next.chosen.window.border, next.chosen.show.items, next.chosen.show.souls]); next.useStyle(0); out.push(next.chosen.window.border);
+        next.useStyle(2); next.set('show', 'souls', false); next.useStyle(0); out.push([next.chosen.window.border, next.chosen.show.souls])""")
+    width = out[0][-1]
+    assert out == [[2, False, 1, True, True, width], [0, True, 3, False, True, 40], [1, True, 1, False, False, 40], [3, True, 2, True, True, 40], [0, 3, False, True], 3, [1, False]]
+
+
+@pytest.mark.parametrize('line, there', [('{"own": 5}', None), ('{"own": {"show": {"items": "no"}, "window": {"hud": false}, "keys": {"next": "y"}}}', {}), ('{"own": {"show": {"items": false, "souls": 1}}}', {'show': {'items': False}})])
+def test_a_damaged_look_leaves_out_what_is_not_possible(options, line, there):
+    assert options(f'o.load({json.dumps(line)}); out = [JSON.parse(o.line()).own || null, o.chosen.window.hud, o.chosen.keys.next]')[1:] == [True, build.choices({})['keys']['next']]
+    assert options(f'o.load({json.dumps(line)}); out = JSON.parse(o.line()).own || null') == there
+
+
+def test_a_look_counts_from_the_settings_file(options):
+    """what the user has set there is the base of every look"""
+    out = options("out = [o.style()]; o.useStyle(1); out.push(o.chosen.window.border, o.chosen.show.items); o.useStyle(2); out.push(o.style(), o.chosen.window.border, o.chosen.show.buffs)", {'window': {'border': 4}, 'show': {'buffs': False}})
+    assert out == [2, 4, False, 2, 4, False]
+
+
+def test_a_look_brings_the_picture_back(options):
+    """without the small HUD, or in the clean picture, nothing of it would be seen"""
+    assert options("o.set('window', 'hud', false); o.set('window', 'clean', true); o.useStyle(1); out = [o.chosen.window.hud, o.chosen.window.clean]") == [True, False]
+
+
+@pytest.mark.parametrize('word, number', [('1', 1), ('stream', 3), ('full', 2), ('own', None), ('4', None), ('', None), ('0', None), ('constructor', None)])
+def test_a_look_by_number_or_name(options, word, number):
+    assert options(f'out = o.styleOf({json.dumps(word)}) ?? null') == number
+
+
+@pytest.mark.parametrize('styles', [5, [5], [{}], [{'name': 'A', 'keys': {}}], [{'name': 'A', 'show': {'nonsense': True}}], [{'name': 'A', 'window': {'border': 99}}], [{'name': 'A', 'window': {'guide': True}}],
+                                    [{'name': 'A', 'window': {'x': 5}}], [{'name': 'A'}] * 7])
+def test_looks_that_are_not_possible(styles):
+    with pytest.raises(ValueError):
+        build.choices({'styles': styles})
+
+
+def test_the_settings_file_has_the_ready_made_looks():
+    given = json.loads((ROOT / 'settings.json').read_text(encoding='utf-8'))
+    assert build.choices(given)['styles'] == build.choices({})['styles'] and given['window']['guide'] is True
 
 
 def test_a_setup_is_kept_until_the_next_time(options):
@@ -457,6 +516,7 @@ def ui():
         pytest.skip('no Node.js')
 
     def run(code, settings={}, kept='-'):
+        settings = {**settings, 'window': {'guide': False, **settings.get('window', {})}}              # or the page to start with would be open in every test
         code = '\n'.join([(ROOT / 'tests/panorama.js').read_text(encoding='utf-8'), f'const out = []; root.attributes.mw_saved = {json.dumps(kept)};', build.script(settings, STOCK),
                           f'wait(1.2); {code}; wait(1.2); console.log(JSON.stringify(out));'])
         r = subprocess.run(['node', '-'], input=code, capture_output=True, text=True, encoding='utf-8')
@@ -816,13 +876,13 @@ def test_low_frame_rate_is_said_once(ui):
 
 def test_every_option_can_be_clicked(ui):
     """and "Back to the settings" of all pages leaves nothing behind"""
-    out = ui("""const seen = (p) => !p || p.visible && seen(p.GetParent()); key('o'); const pages = find('MwOptions').FindChildrenWithClassTraverse('MwPage'), tabs = find('MwTabs').Children();
+    out = ui("""const seen = (p) => !p || p.visible && seen(p.GetParent()); key('o'); const pages = find('MwOptions').FindChildrenWithClassTraverse('MwPage'), tabs = [...find('MwTabs').Children(), find('MwStartTab')];
         tabs.forEach((tab, i) => { fire(tab); out.push(pages.map((p) => p.visible)); for (const b of pages[i].all().filter((p) => p.type.endsWith('Button') && seen(p))) { fire(b); if (b.BHasClass('MwKey')) world.keys.i(); } });
         wait(1.1); out.push(JSON.parse(root.attributes.mw_save)); tabs.forEach((tab, i) => { fire(tab); for (let n = i ? 1 : 2; n; n--) fire(find('MwOptions').FindChildrenWithClassTraverse('MwReset')[0]); }); wait(1.1); out.push(JSON.parse(root.attributes.mw_save))""")
     *shown, clicked, back = out
     assert shown == [[i == k for k in range(len(shown))] for i in range(len(shown))]
-    assert set(clicked) - {'places'} == {'window', 'keys', 'show', 'setups'}
-    assert set(back) <= {'window', 'places'} and set(back.get('window', {})) <= {'x', 'y', 'width'}
+    assert set(clicked) - {'places'} == {'window', 'keys', 'show', 'setups', 'own'}
+    assert set(back) <= {'window', 'places', 'own'} and set(back.get('window', {})) <= {'x', 'y', 'width', 'guide'}        # the look made by hand can still be had
 
 
 OPTION = "const option = (text) => fire(find('MwOptions').all().find((p) => p.text === text)), places = () => out.push(views().map((v) => v.place));"
@@ -1120,7 +1180,7 @@ def test_an_option_that_does_not_exist_changes_nothing(ui, given):
 def test_the_dock_knows_every_option_that_is_seen(ui):
     own = {'open', 'views', 'split', 'tiles', 'x', 'y', 'width', 'sound'}                         # these have orders of their own
     seen = {name.replace('_', ''): rule['default'] for group in ('window', 'show') for name, rule in build.CHOICES[group].items() if name not in own}
-    assert ui(NOW + 'out.push(state().options)') == [seen]
+    assert ui(NOW + 'out.push(state().options)') == [{**seen, 'guide': False}]
 
 
 @pytest.mark.parametrize('given', ['setup update 0x3', 'setup update 3e0', 'setup update 99', 'setup update 3 4', 'setup 3 4', 'setup constructor', 'setup save all', 'hud 1', 'clean off', 'add 3', 'next 2', 'player 0x5', 'free 1 1'])
@@ -1160,7 +1220,7 @@ def test_what_the_dock_gets_to_know(ui):
     assert [s['name'] for s in now['setups']][:3] == ['Main view only', 'One window', 'Side by side'] and now['setups'][2]['key'] == 'F8' and len(now['setups'][4]['views']) == 6
 
 
-SETUPS_PAGE = NOW + "key('o'); const rows = find('MwOptions').FindChildrenWithClassTraverse('MwSetup'), shownRows = () => rows.filter((r) => r.visible).length, part = (i, c) => rows[i].FindChildrenWithClassTraverse(c)[0] || rows[i].FindChildTraverse(c);"
+SETUPS_PAGE = NOW + "key('o'); fire(find('MwTabs').GetChild(0)); const rows = find('MwOptions').FindChildrenWithClassTraverse('MwSetup'), shownRows = () => rows.filter((r) => r.visible).length, part = (i, c) => rows[i].FindChildrenWithClassTraverse(c)[0] || rows[i].FindChildTraverse(c);"
 
 
 def test_page_of_the_setups(ui):
@@ -1181,6 +1241,60 @@ def test_a_setup_gets_a_name_and_a_key(ui):
     out = ui(SETUPS_PAGE + """const name = part(1, 'MwName'); name.text = '  Lane 1  '; name.events.oninputsubmit(); wait(0.3); out.push(save().setups[1].name, name.text); fire(part(1, 'MwKey')); key('y'); out.push(save().setups[1].key);
         key('o'); key('f5'); key('y'); out.push(areas().length); name.BHasKeyFocus = () => true; key('f5'); out.push(areas().length)""")
     assert out == ['Lane 1', 'Lane 1', 'y', 1, 1]
+
+
+START_PAGE = """const box = find('MwOptions'), isOpen = () => box.visible && find('MwStartTab').BHasClass('MwOn'), choices = find('MwChoices').Children(), save = () => { wait(1.1); return JSON.parse(root.attributes.mw_save); };
+    const dress = (name) => box.all().find((p) => p.text === name && p.GetParent().BHasClass('MwWord')).GetParent();"""
+GUIDE = {'window': {'guide': True}}
+
+
+def test_the_page_to_start_with_opens_by_itself_once(ui):
+    """as soon as there is somebody to show; the next time only if the user wants that"""
+    out = ui(START_PAGE + "out.push(isOpen(), save().window.guide); key('o'); wait(5); out.push(isOpen(), find('MwChoices').GetParent().visible); key('o'); out.push(isOpen());", GUIDE)
+    assert out == [True, False, False, True, True]
+    assert ui(START_PAGE + 'wait(5); out.push(isOpen())', GUIDE, '{"window": {"guide": false}}') == [False]
+
+
+@pytest.mark.parametrize('settings, before', [({'window': {'guide': True, 'open': False}}, ''), ({'window': {'guide': True, 'clean': True}}, ''), (GUIDE, 'nobody')])
+def test_the_page_to_start_with_waits_for_a_second_view(ui, settings, before):
+    out = ui(START_PAGE + ("out.push(isOpen()); key('v'); wait(1.2); out.push(isOpen())" if 'open' in settings['window'] else "wait(3); out.push(isOpen())"), settings)
+    assert out[0] is (before == 'nobody') and (len(out) == 1 or out[1] is ('clean' not in settings['window']))
+
+
+def test_arrangements_on_the_page_to_start_with(ui):
+    """one click each, on the drawing or on the name; the one that is on is lit"""
+    out = ui(START_PAGE + """const lit = () => choices.map((c) => c.BHasClass('MwOn')).indexOf(true); key('o'); out.push(...[0, 1].map((n) => choices.filter((c) => c.visible).map((c) => c.GetChild(1).GetChild(n).text)));
+        for (const [i, part] of [[2, 0], [3, 1], [0, 0]]) { fire(choices[i].GetChild(part)); out.push([lit(), views().length]); }
+        out.push(choices[3].GetChild(0).Children().filter((f) => f.visible).length)""")
+    assert out == [['Main view only', 'One window', 'Side by side', 'One large, two small', 'Left team', 'Right team'], ['F5', 'F6', 'F8', 'F9', 'F10', 'F11'], [2, 2], [3, 3], [0, 0], 3]
+
+
+def test_looks_on_the_page_to_start_with(ui):
+    """the one that is on is lit; a look made by hand gets a button of its own"""
+    out = ui(START_PAGE + """const lit = () => ['Simple', 'Full', 'Stream', 'Yours'].filter((name) => dress(name).visible && dress(name).BHasClass('MwOn')).join(), now = () => out.push([lit(), dress('Yours').visible, save().show?.items ?? true]);
+        key('o'); now(); fire(dress('Simple')); now(); fire(box.all().find((p) => p.text === 'Buffs and debuffs')); now(); fire(dress('Stream')); now(); fire(dress('Yours')); now()""")
+    assert out == [['Full', False, True], ['Simple', False, False], ['Yours', True, False], ['Stream', True, True], ['Yours', True, False]]
+
+
+def test_page_to_start_with_when_there_is_nobody(ui):
+    """it says how to get there, over the Esc menu of the hideout"""
+    out = ui(START_PAGE + "key('o'); out.push(isOpen(), find('MwNobody').visible); key('o'); root.attributes.mw_blocked = 1; hud.AddClass('ShowEscapeMenu'); wait(1.2); fire(find('MwMenuEntry').GetChild(0)); wait(0.3); out.push(isOpen(), find('MwNobody').visible)")
+    assert out == [True, False, True, True]
+
+
+@pytest.mark.parametrize('order, there', [('style 1', [1, 0]), ('style stream', [3, 0]), ('style 0', [2, 1]), ('style own', [2, 1]), ('style 4', [2, 1]), ('style simple 1', [2, 1]), ('style', [2, 1])])
+def test_order_for_a_look(ui, order, there):
+    out = ui(START_PAGE + f"root.attributes.mw_order = {json.dumps(order)}; root.attributes.mw_order_n = 1; root.attributes.mw_docked = 8790; wait(0.3); const s = JSON.parse(root.attributes.mw_state); out.push([s.style, root.attributes.mw_order_refused || 0], s.styles, s.own)")
+    assert out == [there, ['Simple', 'Full', 'Stream'], False]
+
+
+@pytest.mark.parametrize('order', ['style 0', 'style own'])
+def test_order_for_the_look_made_by_hand(ui, order):
+    """a ready-made one does not lose it, and asking for it twice changes nothing"""
+    out = ui(START_PAGE + """let n = 0; const say = (text) => { root.attributes.mw_docked = 8790; root.attributes.mw_order = text; root.attributes.mw_order_n = ++n; wait(0.3);
+        const s = JSON.parse(root.attributes.mw_state); out.push([s.style, s.options.border, s.own]) };
+        ['set border 4', 'style 3', 'ORDER', 'ORDER'].forEach(say)""".replace('ORDER', order))
+    assert out == [[0, 4, True], [3, 2, True], [0, 4, True], [0, 4, True]]
 
 
 # ---- the second game folder
@@ -1212,6 +1326,14 @@ def test_gameinfo_puts_the_second_folder_first_and_writes_only_there():
                      'Game "../../Steam/Deadlock/game/citadel/grimoire"', 'Game_LowViolence "../../Steam/Deadlock/game/citadel_lv"',
                      'Mod "../../Steam/Deadlock/game/citadel"', 'Game "../../Steam/Deadlock/game/core"', '}']
     assert text.endswith(GAMEINFO[GAMEINFO.index('\t\t"UserSettingsPathID"'):])
+
+
+@pytest.mark.parametrize('folder, game, place', [('game', 'C:/Deadlock/game', 'C:/mods/multiwatch/game'), ('game', 'c:/Deadlock/game', 'C:/mods/multiwatch/game'),
+                                                 ('game', 'D:/Deadlock/game', 'D:/deadlock-multiwatch'), ('', 'D:/Deadlock/game', 'D:/deadlock-multiwatch'),
+                                                 ('D:/mine', 'D:/Deadlock/game', 'D:/mine'), ('../other', 'D:/Deadlock/game', 'C:/mods/other'), ('game', None, 'C:/mods/multiwatch/game')])
+def test_the_second_folder_is_on_the_drive_of_the_game(monkeypatch, folder, game, place):
+    monkeypatch.setattr(play, 'here', pathlib.Path('C:/mods/multiwatch'))
+    assert play.second_folder({'folder': folder}, game and pathlib.Path(game)) == pathlib.Path(place)
 
 
 def test_another_drive_is_refused():
@@ -1413,6 +1535,128 @@ def test_a_typing_mistake_in_the_settings_is_explained(tmp_path, monkeypatch, te
     play.settings_file.write_text(text)
     with pytest.raises(play.Problem, match='settings.json cannot be read'):
         play.main([])
+
+
+@pytest.fixture
+def start(small, tmp_path, monkeypatch):
+    """play.py with Steam and the game replaced: what it starts, in which order"""
+    game, folder, _ = small
+    world = types.SimpleNamespace(done=[], steam=False, sign_in=3, code=None, settings={'folder': str(folder)})
+
+    def pause(seconds):
+        world.sign_in -= world.steam
+
+    class Game:
+        pid = 4711
+
+        def __init__(self, command, **_):
+            world.done.append('game')
+            world.command = command
+
+        def wait(self, seconds):
+            if world.code is None:
+                raise subprocess.TimeoutExpired('deadlock', seconds)
+            return world.code
+
+    def run(*args):
+        play.settings_file.write_text(json.dumps(world.settings))
+        play.main(list(args))
+    world.run = run
+    monkeypatch.setattr(play, 'settings_file', tmp_path / 's.json')
+    monkeypatch.setattr(play, 'find_game', lambda settings: game)
+    monkeypatch.setattr(play, 'running', lambda program: program == 'steam.exe' and world.steam)
+    monkeypatch.setattr(play, 'steam', lambda key, name: {'SteamExe': 'C:/Steam/steam.exe', 'ActiveUser': int(world.sign_in <= 0)}[name])
+    monkeypatch.setattr(play, 'user_settings', lambda folder: folder / 'settings')
+    monkeypatch.setattr(play, 'start_dock', lambda settings, pid, *options: world.done.append(f'dock {pid}'))
+    monkeypatch.setattr(play.time, 'sleep', pause)
+    monkeypatch.setattr(play.os, 'startfile', lambda program, arguments: (world.done.append(f'{program} {arguments}'), setattr(world, 'steam', True)))
+    monkeypatch.setattr(play.subprocess, 'Popen', Game)
+    return world
+
+
+def test_steam_is_started_before_the_game(start):
+    start.run()
+    assert start.done == ['C:/Steam/steam.exe -silent', 'game', 'dock 4711'] and start.sign_in <= 0
+
+
+def test_a_running_steam_is_not_started_again(start):
+    start.steam, start.sign_in = True, 0
+    start.run()
+    assert start.done == ['game', 'dock 4711']
+
+
+def test_nothing_starts_until_somebody_is_signed_in_to_steam(start):
+    start.sign_in = 10 ** 6
+    with pytest.raises(play.Problem, match='not signed in'):
+        start.run()
+    assert start.done == ['C:/Steam/steam.exe -silent']
+
+
+@pytest.mark.parametrize('key, said', [('o', 'Press O to'), ('f3', 'Press F3 to'), ('pad_1', 'Press PAD 1 to'), ('', 'opens by itself.')])
+def test_the_start_says_what_to_do_next(start, capsys, key, said):
+    start.settings['keys'] = {'options': key}
+    start.run()
+    text = capsys.readouterr().out
+    assert 'Profile > Match History > Replay > Watch Replay' in text and said in text and ('Press' in text) == bool(key)
+
+
+def test_a_start_with_a_replay_needs_no_way_to_one(start, tmp_path, capsys):
+    (tmp_path / 'mine.dem').write_bytes(b'replay')
+    start.run(str(tmp_path / 'mine.dem'))
+    assert '+playdemo' in start.command and 'with your replay' in (text := capsys.readouterr().out) and 'Match History' not in text
+
+
+def test_a_game_that_closes_by_itself_is_told(start):
+    start.code = 0
+    start.run()
+    start.code = 0xc0000005
+    with pytest.raises(play.Problem, match='closed by itself .code 0xc0000005'):
+        start.run()
+
+
+def test_the_second_folder_can_be_removed_when_deadlock_is_gone(start, small, monkeypatch):
+    def gone(settings):
+        raise play.Problem('Deadlock was not found.')
+    folder = small[1]
+    start.run('update')
+    assert folder.exists()
+    monkeypatch.setattr(play, 'find_game', gone)
+    start.run('remove')
+    assert not folder.exists()
+
+
+@pytest.fixture
+def batch(tmp_path):
+    """Multiwatch.bat in a folder of its own, with a stand-in for play.py that writes down its arguments"""
+    folder = tmp_path / 'multi watch (1) & more'
+    folder.mkdir()
+    shutil.copy(ROOT / 'Multiwatch.bat', folder)
+    (folder / 'play.py').write_text('import pathlib, sys\npathlib.Path(__file__).with_name("said.txt").write_text("|".join(sys.argv[1:]))')
+    (tmp_path / 'explorer.bat').write_text(f'@echo %1>"{tmp_path / "page.txt"}"')
+
+    def run(path, *args):
+        env = {name: os.environ[name] for name in ('SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP')}
+        return subprocess.run([str(folder / 'Multiwatch.bat'), *args], env={**env, 'PATH': str(path)}, cwd=tmp_path, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    return folder, run
+
+
+def test_the_batch_file_passes_everything_on(batch):
+    folder, run = batch
+    assert run(pathlib.Path(sys.executable).parent, 'my replay (2).dem').returncode == 0
+    assert (folder / 'said.txt').read_text() == 'my replay (2).dem'
+
+
+def test_the_batch_file_explains_a_missing_python(batch, tmp_path):
+    folder, run = batch
+    assert 'needs Python 3.10 or newer' in run(tmp_path).stdout
+    assert (tmp_path / 'page.txt').read_text().strip() == '"https://www.python.org/downloads/"' and not (folder / 'said.txt').exists()
+
+
+def test_the_batch_file_explains_a_zip_that_is_not_unpacked(batch):
+    folder, run = batch
+    (folder / 'play.py').unlink()                                               # Windows takes only the file that was clicked out of a ZIP
+    done = run(pathlib.Path(sys.executable).parent)
+    assert done.returncode == 1 and 'Unpack the whole ZIP file' in done.stdout
 
 
 def test_settings_from_any_editor(game, tmp_path, monkeypatch):

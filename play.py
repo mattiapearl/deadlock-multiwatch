@@ -5,10 +5,10 @@
   Multiwatch.bat update          only bring the second game folder up to date
   Multiwatch.bat remove          delete the second game folder
 
-Your normal Deadlock is only read, never changed. The changed files go into a small second game folder (about 700 MB, "game" next to
-this file); everything else is read from the normal installation. After a game update, or a change in settings.json, the second folder
-is brought up to date at the next start."""
-import ctypes, hashlib, json, os, re, shutil, subprocess, sys, tempfile, threading, winreg
+Your normal Deadlock is only read, never changed. The changed files go into a small second game folder (about 650 MB): "game" next
+to this file, or "deadlock-multiwatch" on the drive of Deadlock if that is another one. Everything else is read from the normal
+installation. After a game update, or a change in settings.json, the second folder is brought up to date at the next start."""
+import ctypes, hashlib, json, os, re, shutil, subprocess, sys, tempfile, threading, time, winreg
 from ctypes import wintypes
 from pathlib import Path
 import build, patcher
@@ -62,7 +62,28 @@ def find_game(settings):
     for folder in folders:
         if (folder / 'citadel/bin/win64/client.dll').is_file():
             return folder
-    raise Problem('Deadlock was not found. Enter its game folder in settings.json, for example  "game": "D:/SteamLibrary/steamapps/common/Deadlock/game"')
+    raise Problem('Deadlock was not found. Install it in Steam first. If it is installed, enter its game folder in settings.json, for example  "game": "D:/SteamLibrary/steamapps/common/Deadlock/game"')
+
+
+def second_folder(settings, game):
+    """next to this file, unless settings.json names another place; but on the drive of the game, because it finds its files only from there"""
+    name, drive = settings.get('folder') or 'game', game.absolute().drive if game else here.drive
+    return (here / name).resolve() if name != 'game' or drive.lower() == here.drive.lower() else Path(drive + '/deadlock-multiwatch')
+
+
+def wait_for_steam():
+    ready = lambda: running('steam.exe') and steam(r'\ActiveProcess', 'ActiveUser')
+    if ready():
+        return
+    print('Waiting for Steam. Sign in if it asks you to.', flush=True)
+    program = steam('', 'SteamExe')
+    if program and not running('steam.exe'):
+        os.startfile(program, arguments='-silent')
+    for _ in range(300):
+        time.sleep(1)
+        if ready():
+            return time.sleep(5)                                                # a game that starts in the same moment does not find it yet
+    raise Problem('Steam is not running or not signed in. Start Steam, then try again.')
 
 
 def programs(game):
@@ -134,7 +155,7 @@ def update(game, folder, settings):
         return
     if running('deadlock.exe'):
         raise Problem(RUNNING)
-    print('Preparing the second game folder (first start, game update or changed settings) ...', flush=True)
+    print(f'Preparing the second game folder {folder} (first start, game update or changed settings). This can take a minute ...', flush=True)
     # everything that can fail comes before the first change
     try:
         build.choices(settings, {**build.CHOICES, **build.VIEW, **build.DOCK})
@@ -218,6 +239,15 @@ def start_dock(settings, pid, *options):
     print(f'No dock this time: another program uses port {dock["port"]}. Choose another one in settings.json ("dock").' if helper.wait() == 3 else 'No dock this time: it could not start.')
 
 
+def next_steps(settings, replay):
+    key = build.choices(settings, {'keys': build.CHOICES['keys']})['keys']['options'].upper().replace('_', ' ')
+    look = 'The second view opens by itself.' + (f' Press {key} to choose how it looks.' if key else '')
+    print(f'\nDeadlock is starting with your replay. {look}' if replay else f'''
+Deadlock is starting. Next:
+  1. In the game, open a replay: Profile > Match History > Replay > Watch Replay.
+  2. {look}''', flush=True)
+
+
 def main(args):
     if args and args[0] in ('-h', '--help', '/?', 'help'):
         return print(__doc__)
@@ -225,8 +255,11 @@ def main(args):
         settings = json.loads(settings_file.read_text(encoding='utf-8-sig'))
     except ValueError as e:
         raise Problem(f'settings.json cannot be read: {e}. In paths write / instead of \\.')
-    folder = (here / (settings.get('folder') or 'game')).resolve()
     if args and args[0] == 'remove':
+        try:
+            folder = second_folder(settings, find_game(settings))
+        except Problem:                                                         # Deadlock is gone already
+            folder = second_folder(settings, None)
         if running('deadlock.exe'):
             raise Problem(RUNNING)
         if not note(folder):
@@ -242,20 +275,26 @@ def main(args):
         shutil.rmtree(gone)
         return print(f'Deleted {folder}. Your normal Deadlock was never changed.')
     game = find_game(settings)
+    folder = second_folder(settings, game)
     update(game, folder, settings)
     if args and args[0] == 'update':
         return print(f'{folder} is up to date.')
     if running('deadlock.exe'):
         raise Problem(RUNNING)
-    if not running('steam.exe') or not steam(r'\ActiveProcess', 'ActiveUser'):
-        raise Problem('Steam is not running or not signed in. Start Steam, then try again.')
     command = [str(folder / 'bin/win64/deadlock.exe'), '-game', str(folder / 'citadel'), '-insecure', '-novid', *settings.get('start_options', '').split(), '+exec', 'multiwatch']
     if args:
         command += ['+playdemo', find_replay(args[0], game, folder)]
+    wait_for_steam()
     deadlock = subprocess.Popen(command, cwd=folder / 'bin/win64', env={**os.environ, 'SteamAppId': APP, 'SteamGameId': APP, 'USRLOCALCITADEL': str(user_settings(folder))},
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.DETACHED_PROCESS)
-    print('Deadlock is starting. Keys while you spectate: see README.md.', flush=True)
+    next_steps(settings, bool(args))
     start_dock(settings, deadlock.pid, f'--game={game}')
+    try:
+        code = deadlock.wait(60)                                                # so that these lines can be read, and a start that fails is seen
+    except (subprocess.TimeoutExpired, KeyboardInterrupt):
+        return
+    if code:
+        raise Problem(f'Deadlock has closed by itself (code {code:#x}). Start your normal Deadlock once and close it, then try again. If that does not help: "Multiwatch.bat remove", then start again.')
 
 
 if __name__ == '__main__':

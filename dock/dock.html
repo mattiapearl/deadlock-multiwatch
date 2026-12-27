@@ -129,7 +129,7 @@ aside { padding: 20px 20px 10px; background: rgba(16, 19, 13, .72); }
 [data-art] .switch[aria-pressed=true] i::after { background-image: url(/art/part/switch-on); }
 
 /* the overlay: a small window with every part in its place. The numbers in the drawing are those of the HUD in the game, 1280 x 720 */
-#scene { --high: clamp(230px, 100vh - 396px, 760px); --px: 1.4px; display: grid; place-items: center; height: var(--high); overflow: hidden; background: #2c3027; box-shadow: 0 0 0 2px #000, 0 14px 40px rgba(0, 0, 0, .55); }
+#scene { --high: clamp(230px, 100vh - 454px, 760px); --px: 1.4px; display: grid; place-items: center; height: var(--high); overflow: hidden; background: #2c3027; box-shadow: 0 0 0 2px #000, 0 14px 40px rgba(0, 0, 0, .55); }
 [data-art] #scene { background: linear-gradient(rgba(16, 19, 13, .5), rgba(16, 19, 13, .5)), url(/art/part/around) center / cover; }
 #small { position: relative; width: min(92%, var(--high) * 1.46); overflow: hidden; border: calc(var(--border) * var(--px)) solid var(--border-color); border-radius: calc(var(--corners) * var(--px)); background: #43392f padding-box; box-shadow: 0 0 calc(var(--shadow) * var(--px)) var(--shadow-color); }
 [data-art] #small { background: url(/art/part/still) center / cover padding-box; }
@@ -198,6 +198,8 @@ input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 20px; heigh
 .part[data-idle] { opacity: .45; }
 #parts ~ h2 { margin: 18px 0 8px; }
 .choice { display: flex; gap: 3px; }
+#styles { margin-bottom: 14px; }
+#styles button { min-height: 44px; font-size: 17px; }
 #within .choice { margin-top: 6px; }
 .choice button { flex: 1 1 0; min-height: 36px; padding: 0 4px; background: rgba(0, 0, 0, .5); color: var(--quiet); font-size: 14px; line-height: 16px; text-align: center; }
 .choice button:hover { color: var(--text); }
@@ -280,10 +282,12 @@ details p { max-width: 74ch; margin-bottom: 10px; }
       <button class="switch" data-order="hud" aria-pressed="false" title="Shows the most important numbers in each view">Small HUD<i></i></button>
       <button class="switch" data-order="clean" aria-pressed="false" title="Only the pictures: no bars, no buttons, no messages">Clean picture<i></i></button>
       <button class="switch" data-order="messages" aria-pressed="false" title="Short messages in the game when something is switched">Messages<i></i></button>
+      <button class="switch" data-option="guide" aria-pressed="false" title="In the game: the page with the setups and looks opens by itself at the next start">Start page<i></i></button>
     </aside>
   </div>
   <div class="page" data-on="overlay" hidden>
     <section class="live" aria-label="What a small window shows">
+      <div class="choice" id="styles" role="group" aria-label="Ready-made looks"></div>
       <div id="scene">
         <div id="small">
           <div id="title"><span class="icon" data-icon="west"></span><span class="names"><bdi class="hero"></bdi> <bdi class="called"></bdi></span><span class="icon" data-icon="east"></span><span class="icon" data-icon="swap"></span><span class="icon" data-icon="eye"></span><span class="icon" data-icon="diagonal"></span><span class="icon" data-icon="gear"></span><span class="icon" data-icon="cross"></span></div>
@@ -349,11 +353,12 @@ details p { max-width: 74ch; margin-bottom: 10px; }
     <p data-on="overlay" hidden>Each part switches on and off. With /on or /off at the end it always does the same. Numbers and colours can be changed.</p>
     <p id="key">On other devices, put ?key= and the password at the end of the address.</p>
     <div class="lists" data-on="views"><div id="setup-addresses"></div><div id="addresses"></div></div>
-    <div class="lists" data-on="overlay" id="overlay-addresses" hidden></div>
+    <div class="lists" data-on="overlay" hidden><div id="style-addresses"></div><div id="overlay-addresses"></div></div>
   </details>
 </main>
 
 <template id="a-color"><button class="color" aria-pressed="false"></button></template>
+<template id="a-style"><button aria-pressed="false"></button></template>
 <template id="a-setup"><button class="setup" aria-pressed="false"><svg class="plan" viewBox="0 0 240 135" aria-hidden="true"></svg><span class="words"><bdi class="name"></bdi><bdi class="key"></bdi></span></button></template>
 <template id="a-view"><button class="view" aria-pressed="false" hidden><img class="card" alt=""><img class="sign" alt=""><bdi class="hero"></bdi><span class="signs"><span class="chip"></span><span class="icon" data-icon="sound">Sound</span><span class="icon" data-icon="camera">Free camera</span></span></button></template>
 <template id="a-player"><button class="player" aria-pressed="false"><span class="coin"><img class="face" alt=""><bdi class="hero"></bdi><span class="chip"></span></span><bdi class="name"></bdi></button></template>
@@ -523,6 +528,17 @@ function paint() {                                                      // from 
   for (const [name, value] of Object.entries({border: at.border, corners: at.corners, shadow: at.shadow, 'border-color': color('bordercolor'), 'shadow-color': color('shadowcolor').slice(0, 7) + strength})) small.style.setProperty('--' + name, value);
 }
 
+function showStyles() {
+  const names = list(state.styles, 6).map(text), looks = row($('styles'), 'a-style', names.length + (state.own === true ? 1 : 0));
+  looks.forEach((button, i) => {
+    const number = i < names.length ? i + 1 : 0;                          // 0: the look made by hand
+    put(button, 'textContent', number ? names[i] || `Look ${number}` : 'Yours');
+    mark(button, 'aria-pressed', number === state.style);
+    mark(button, 'data-order', `style ${number}`);
+  });
+  row($('style-addresses'), 'an-address', looks.length).forEach((line, i) => address(line, `Look: ${looks[i].textContent}`, looks[i].dataset.order));
+}
+
 function showOverlay(player) {
   const small = $('small'), bar = state.clean === true ? 'never' : valueOf('bar') || 'always', full = valueOf('hud') !== 'off';
   const off = part => valueOf(part) === 'off' || !full && !ALWAYS.includes(part) || part === 'name' && (state.clean === true || bar === 'always' || bar === 'inside');
@@ -583,6 +599,7 @@ function show(message) {
   showSetups();
   const shown = showScreen(players);
   showPlayers(players, shown);
+  showStyles();
   showOverlay(players.get(whole(list(state.views, 6).map(({player}) => player)[selected], 12)));
   for (const [order, name] of Object.entries(SWITCHES)) mark(document.querySelector(`[data-order=${order}]`), 'aria-pressed', state[name] === true);
   showStatus();
@@ -689,12 +706,12 @@ async function copy(button) {
 
 const ORDERS = [
   ['Next setup', 'setup next'], ['Previous setup', 'setup previous'], ['Save what is on the screen', 'setup save'],
-  ['Windows', 'windows'], ['Split screen', 'split'], ['Main view larger', 'tiles'], ['Small HUD', 'hud'], ['Clean picture', 'clean'], ['Messages', 'messages'], ['Add a view', 'add'],
+  ['Windows', 'windows'], ['Split screen', 'split'], ['Main view larger', 'tiles'], ['Small HUD', 'hud'], ['Clean picture', 'clean'], ['Messages', 'messages'], ['Start page at the next start', 'set guide'], ['Add a view', 'add'],
   ['Next player in the selected view', 'next'], ['Previous player in the selected view', 'previous'], ['Player 1 in the selected view', 'player 1'], ['Player 1 in extra view 2', 'player 1 2'],
   ['Select extra view 1', 'select 1'], ['Make extra view 1 the main view', 'main 1'], ['Sound of the main view', 'sound 0'], ['Free camera in the main view', 'free 0'], ['Close extra view 1', 'close 1']];
 row($('addresses'), 'an-address', ORDERS.length).forEach((line, i) => address(line, ...ORDERS[i]));
 const PARTS = [
-  ...controls.filter(button => !button.matches('.color')).map(button => [(button.dataset.value ? button.parentElement.getAttribute('aria-label') + ': ' : '') + button.textContent.trim(), button.dataset.order]),
+  ...controls.filter(button => !button.matches('.color, [data-option="guide"]')).map(button => [(button.dataset.value ? button.parentElement.getAttribute('aria-label') + ': ' : '') + button.textContent.trim(), button.dataset.order]),
   ['Border: 3 px', 'set border 3'], ['Border colour', 'set bordercolor 69e799'], ['Border colour: team', 'set bordercolor team'], ['Rounded corners: 8 px', 'set corners 8'],
   ['Shadow: 20 px', 'set shadow 20'], ['Shadow strength: 50 %', 'set shadowstrength 50'], ['Shadow colour', 'set shadowcolor 000000'], ['Shadow colour: team', 'set shadowcolor team']];
 row($('overlay-addresses'), 'an-address', PARTS.length).forEach((line, i) => address(line, ...PARTS[i]));

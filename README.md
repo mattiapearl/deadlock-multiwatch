@@ -17,31 +17,72 @@ Every view is one more picture for your computer to draw, so **the frame rate dr
 
 ## Start
 
-You need Windows, Deadlock on Steam and [Python](https://www.python.org/downloads/) 3.10 or newer, nothing else.
+You need Windows and Deadlock on Steam. The start script takes care of the rest.
 
-1. Get this repository, **Code → Download ZIP** or `git clone https://github.com/mattiapearl/deadlock-multiwatch.git`, and put it on the
-   drive that Deadlock is on. (If it has to be on another drive, set `folder` in [settings.json](#settings-file) first.)
-2. Start Steam and sign in. Close Deadlock.
-3. Double-click **`Multiwatch.bat`**.
+1. On this page click **Code → Download ZIP**. Right-click the ZIP file and choose **Extract All**.
+2. Close Deadlock and open the new folder until you see **`Multiwatch.bat`** (Windows may call it just *Multiwatch*, with two gear wheels).
+   Double-click it. It starts Steam if needed, then Deadlock. The first start takes up to a minute longer.
+   If [Python](https://www.python.org/downloads/) (3.10 or newer) is missing, the script opens its download page: install it, then double-click again.
+3. In the game open a replay: **Profile → Match History → Replay → Watch Replay**.
+4. The second view opens by itself, and beside it the page **Start here**. Click an arrangement and a look. That is all.
+
+![The page Start here beside the second view: six arrangements, the looks Simple, Full and Stream, and the four most important keys](docs/start.jpg)
+
+**O** opens and closes this window, **V** hides and shows the views, **J** shows the mouse pointer.
+
+| You want to | Arrangement | Look |
+|---|---|---|
+| keep an eye on a second player | **One window** (F6) | Simple |
+| compare two players | **Side by side** (F8) | Full |
+| see a fight from three sides | **One large, two small** (F9) | Simple |
+| see a whole team | **Left team** (F10) or **Right team** (F11) | Simple |
+| stream or record | any of them | Stream |
+| have the normal picture back | **Main view only** (F5) | |
+
+- **Simple**: name, health and abilities, and the respawn time when a player is dead.
+- **Full**: also level, souls, items, buffs and debuffs, crosshair, stamina and cast bars. This is how the mod is delivered.
+- **Stream**: like Full, but with the name in the picture and a border in the colour of the team, and without buttons, messages and the game's
+  spectator box.
+
+Try them freely: if you change something by hand in the [options](#options), a button **Yours** next to the looks brings that back.
+
+### If something does not work
+
+| What happens | What helps |
+|---|---|
+| Windows warns about the file | It does so with every script from the internet that has no signature: **Run**, or **More info → Run anyway** |
+| "Deadlock was not found" | Enter its `game` folder in [settings.json](#settings-file) |
+| "This version of Deadlock does not fit the mod yet" | Deadlock was updated and the mod has to follow. Nothing was changed |
+| There is no second view | It is only there while you watch somebody: a replay, a [broadcast or a match on this computer](#live-matches). Then press **V** |
+| Clicks do nothing, or only change the player in the main view | Press **J** for the mouse pointer |
+| The game stutters | Fewer or smaller views, see [Frame rate](#frame-rate) |
+| You want to play | Close this copy and start Deadlock from Steam as always. This copy is for watching and cannot join normal matches |
+
+### More ways to start
+
+Type these in a terminal in the folder of the mod (in the Explorer: click the address bar, type `cmd`, press Enter).
 
 | Command | What it does |
 |---|---|
-| `Multiwatch.bat` | starts Deadlock with the extra views |
+| `Multiwatch.bat` | starts Deadlock with the extra views, like the double-click |
 | `Multiwatch.bat 123456789` | the same, straight into a replay you have downloaded (its match number) |
 | drop a `.dem` file on `Multiwatch.bat` | the same with that file |
 | `Multiwatch.bat update` | only brings the second game folder up to date |
 | `Multiwatch.bat remove` | deletes the second game folder, with your choices in the game and the replays you downloaded in this copy |
 
-**Your normal Deadlock is only read, never changed.** The changed files are in a second, small game folder (`game`, about 650 MB);
-everything else is read from your normal installation. After a game update the folder is renewed at the next start. If the mod does
-not fit the new version, it says so and changes nothing.
+**A new version of the mod:** extract the new ZIP over the old folder. What you have chosen in the game stays; `settings.json` is replaced. With git
+it is `git clone https://github.com/mattiapearl/deadlock-multiwatch.git` once, and `git pull` for each new version.
+
+**Your normal Deadlock is only read, never changed.** The changed files are in a second, small game folder of about 650 MB: `game` in the folder of
+the mod, or `deadlock-multiwatch` on Deadlock's drive if the mod is on another one. Everything else is read from your normal installation. After a
+game update the folder is renewed at the next start. If the mod does not fit the new version, it says so and changes nothing.
 
 The second copy starts with your normal settings and keys. What you change in it stays in it: your settings and keys in Steam Cloud are left
 alone. (Only the game's own list of hero builds is refreshed there, as at every normal start.)
 
 ## In the game
 
-One window is there as soon as you watch a replay or have chosen "Spectate". For the mouse pointer press **J** ("Enable Cursor"); with this
+The second view is there as soon as you watch a replay or have chosen "Spectate". For the mouse pointer press **J** ("Enable Cursor"); with this
 copy that also works with the free camera ("Fly Cam").
 
 | Key | Mouse | |
@@ -113,7 +154,7 @@ The tab **Views** has the players, the views on the screen, your setups and the 
 
 ![The tab Views: the players of both teams, the views on the screen, setups and switches](docs/dock.jpg)
 
-The tab **Overlay** has everything that the extra views show. A click on a part in the drawing, or on its tile, switches it off or on: name, health,
+The tab **Overlay** has the ready-made looks and everything that the extra views show. A click on a part in the drawing, or on its tile, switches it off or on: name, health,
 level, souls, abilities, active items, passive items, all items, buffs, crosshair with ammunition, stamina, cast bars, respawn time. Below the drawing are
 border, rounded corners and shadow with their colours. At the right are the title bar (or name and buttons inside the picture), the buttons below the
 portraits and the spectator box. The game changes at once and remembers it, as with the [options](#options) in the game.
@@ -124,7 +165,7 @@ portraits and the spectator box. The game changes at once and remembers it, as w
 |---|---|
 | second screen | open the address in any browser |
 | OBS | **Docks → Custom Browser Docks**, and enter the address; with `#overlay` at its end the dock opens on that tab. If the dock is empty after the start of the game, refresh it once |
-| Stream Deck | a **Website** button with an address from **Stream Deck addresses** at the end of the page, for example `http://127.0.0.1:8790/do/setup/2`, `…/do/player/7` or `…/do/set/items` (items off or on), and **GET request in background** ticked |
+| Stream Deck | a **Website** button with an address from **Stream Deck addresses** at the end of the page, for example `http://127.0.0.1:8790/do/setup/2`, `…/do/player/7`, `…/do/style/stream` (a ready-made look) or `…/do/set/items` (items off or on), and **GET request in background** ticked |
 | tablet or another computer | set a `password` under `dock` in [settings.json](#settings-file), and put `?key=` and the password at the end of every address. Windows may ask about its firewall. Nothing is encrypted on the way: only for your own network |
 
 Without a password only this computer can open the page. It was tested in a browser, not yet in OBS or with a real Stream Deck.
@@ -197,6 +238,7 @@ second screen, on the tab **Overlay** of the [dock](#dock-second-screen-obs-stre
 
 | Page | What you can set |
 |---|---|
+| **?** (Start here) | six arrangements, the ready-made looks and the most important keys, see [Start](#start). It opens by itself the first time; the switch at the bottom brings it back at the next start. |
 | **Setups** | ready arrangements with a name and a key, see [Setups](#setups), and the address of the dock. |
 | **Views** | extra views on or off; windows or split screen; one to five extra views; equal parts or the main view larger; where the sound comes from; all messages, no warnings or none; the clean picture. The preview is a map of the screen with the name of the player in every view. |
 | **Look** | title bar always, only while the mouse is on the view, **inside** the picture, or never; what is inside and in which corner; border and its colour; rounded corners; shadow, its strength and colour. The first dot in a row of colours stands for the colour of the player's team. Border, corners and shadow are for windows. |
@@ -244,11 +286,12 @@ counts more, until you reset that page.
 | Name | Meaning | Possible values |
 |---|---|---|
 | `game` | Deadlock's `game` folder | empty = found through Steam |
-| `folder` | place of the second game folder | must be on the same drive as Deadlock |
+| `folder` | place of the second game folder | `game` = in the folder of the mod, or `deadlock-multiwatch` on Deadlock's drive if that is another one; any other place must be on Deadlock's drive |
 | `start_options` | more start options for the game | |
 | `window`: `open`, `hud` | extra views on, small HUDs on | `true`, `false` |
 | `window`: `views` | number of extra views | 1 to 5 |
 | `window`: `split`, `tiles` | split screen instead of windows; its parts | `true`, `false`; `equal`, `main` (main view larger) |
+| `window`: `guide` | the page **Start here** opens by itself, once | `true`, `false` |
 | `window`: `messages` | messages at the top of the screen | `all`, `no_warnings`, `none` |
 | `window`: `clean` | only the pictures, without names and buttons | `true`, `false` |
 | `window`: `sound`, `sound_follows` | the view you hear; always hear the active one | 0 (main view) to 5; `true`, `false` |
@@ -264,6 +307,7 @@ counts more, until you reset that page.
 | `places`: `window_2` to `window_5` | place and width of the other windows | `"x y width"`, width 360 to 1600; empty = a free place |
 | `show` | parts of the small HUD, as on the page **Player** (`status` = the sign when dead) | `true`, `false` |
 | `setups` | the setups, up to twelve, written like the ones that are there. `player`: 1 to 12 from the left, without it whoever is there | easier in the game |
+| `styles` | the ready-made looks, up to six, written like the ones that are there: a `name`, and under `window` and `show` what is different from the values above | everything about look and content, not places, sound or setups |
 | `dock`: `on`, `port`, `password` | the page for a second screen, OBS or a Stream Deck. With a password other devices can open it too | `true`, `false`; 1024 to 65535; letters, digits, `-` and `_` |
 | `keys` | keys, `player_1` to `player_12` for the portraits from left to right | see below; empty = no key; every key only once |
 | `view` | what is drawn in the extra views (this made no measurable difference to the frame rate) | `true`, `false` |

@@ -128,6 +128,11 @@
         label(line, '', text).AddClass('MwKeyText');
         return line;
     }
+    function gameKey(parent, action, text) {    // a key of the game itself; the game puts in the one the user has chosen
+        const line = make('Panel', parent, action, { class: 'MwLine', hittest: 'false' });
+        make('Label', line, '', { class: 'MwGameKey', html: 'true', text: "{g:citadel_binding:'Spectator." + action + "'}", hittest: 'false' });
+        label(line, '', text).AddClass('MwKeyText');
+    }
     function makeInside(v) {                    // the same once more over the picture, without a background: name, and buttons or a list of the keys
         const all = v.inside = make('Panel', v.win, 'MwInside', { hittest: 'false', hittestchildren: v.view ? 'true' : 'false' });
         v.called = names(all, 'MwCalled', 'false');
@@ -525,6 +530,7 @@
             player: [cards[n(a) - 1] && view(b), () => show(cards[n(a) - 1].n, view(b))], close: [other && !b, () => close(v)], main: [other && !b, () => swap(v)],
             select: [v && !b, () => choose(v)], sound: [v && !b, () => hear(v)], free: [v && !b, () => toggleFree(v)],
             set: [value !== undefined, () => set(...look, value)],
+            style: [options.styleOf(a) !== undefined && !b, () => useStyle(options.styleOf(a))],
         };
         const known = (name) => Object.prototype.hasOwnProperty.call(orders, name), [sense, act] = known(what + ' ' + a) ? orders[what + ' ' + a] : known(what) ? orders[what] : [];
         if (!ready() || !sense || more !== undefined) return false;
@@ -557,7 +563,8 @@
             players: !on ? [] : cards.slice(0, 12).filter((c) => c.card.IsValid()).map((c) => ({ n: seat(c.n), hero: nameOf(c.n), name: text(c.card, 'PlayerName'),
                 team: c.team === 'TeamEnemy' ? 1 : 0, dead: c.card.BHasClass('Dead') })),
             views: !on ? [] : drawing(look).map(([x, y, w, h], k) => ({ k, player: seat(playerOf(list[k])), free: freeOf(list[k]), x, y, w, h })),
-            setups: chosen.setups.map((setup) => ({ name: setup.name, key: keyName(setup.key), views: drawing(setup) })) });
+            setups: chosen.setups.map((setup) => ({ name: setup.name, key: keyName(setup.key), views: drawing(setup) })),
+            styles: options.styles.map((style) => style.name), style: options.style(), own: options.hasOwn() });
         if (now === sent) return;
         root.SetAttributeString('mw_state', sent = now);
         root.SetAttributeInt('mw_states', read('mw_states') + 1);
@@ -829,6 +836,7 @@
     // ---- options panel ------------------------------------------------------------------------------------------------------------
     const box = make('Panel', front, 'MwOptions', { hittest: 'true' }), head = make('Panel', box, 'MwOptionsHead', { hittest: 'false' });
     make('Label', head, 'MwOptionsTitle', { hittest: 'false' }).text = 'More views';
+    const startTab = button(head, 'MwStartTab', 'icons/icon_info.vsvg', 'Start here', () => {});
     button(head, '', 'control_icons/24px/x_close.vsvg', keyed('Close', 'options'), toggleOptions);
     const tabs = make('Panel', box, 'MwTabs', { hittest: 'false' }), scene = make('Panel', box, 'MwScene', { hittest: 'false' });
     const pages = [], controls = [];            // controls: functions that bring what is shown up to date
@@ -911,9 +919,11 @@
         b.SetPanelEvent('onactivate', guard(action));
         return b;
     }
-    function newPage(text) {
+    const useStyle = (n) => change(() => options.useStyle(n));
+    function newPage(text, tab) {               // tab: its button, if that is not a word in the row
         const p = { names: [], body: make('Panel', box, '', { class: 'MwPage', hittest: 'false' }) };
-        const tab = word(tabs, 'MwTab', text, () => { page = p; asking = ''; sync(); });
+        tab = tab || word(tabs, 'MwTab', text, () => {});
+        tab.SetPanelEvent('onactivate', guard(() => { page = p; asking = ''; sync(); }));
         controls.push(() => { p.body.visible = p === page; tab.SetHasClass('MwOn', p === page); });
         pages.push(p);
         return p;
@@ -988,18 +998,69 @@
     }
 
     const setups = newPage('Setups'), amount = newPage('Views'), look = newPage('Look'), parts = newPage('Player'), portraits = newPage('Portraits'), sign = newPage('Box'), keys = newPage('Keys');
+    const start = newPage('', startTab);
     const COLORS = ['#FFEFD7', '#000000', '#69E799', '#FBDCA0', '#BDCBFF', '#D73232'];
+    function sketch(parent, n, w, h) {          // a small drawing of the screen as setup n has it, inside w x h; a click uses the setup
+        const picture = make('Button', parent, '', { class: 'MwDrawing' }), fields = views.map(() => make('Panel', picture, '', { class: 'MwArea', hittest: 'false' }));
+        let drawn = '';
+        picture.SetPanelEvent('onactivate', guard(() => useSetup(n)));
+        return (setup) => {
+            const at = drawing(setup), now = at.join(' ');
+            if (now === drawn) return picture;
+            drawn = now;
+            fields.forEach((f, k) => {
+                f.visible = k < at.length;
+                if (!f.visible) return;
+                const [x, y, width, height] = at[k].map((v, side) => Math.round(v * (side % 2 ? h : w) / 240));
+                f.style.position = x + 'px ' + y + 'px 0px';
+                f.style.width = width + 'px';
+                f.style.height = height + 'px';
+            });
+            return picture;
+        };
+    }
+    // The page to start with: ready-made arrangements and looks, one click each, and the few keys that are enough. It opens by itself, once.
+    const nobody = make('Label', start.body, 'MwNobody', { hittest: 'false' });
+    nobody.text = 'Watch a replay or a live match: the second view opens by itself.';
+    controls.push(() => { nobody.visible = !ready(); });
+    const choices = make('Panel', start.body, 'MwChoices', { hittest: 'false' });
+    for (let n = 1; n <= 6; n++) {
+        const choice = make('Panel', choices, '', { class: 'MwChoice', hittest: 'false' }), draw = sketch(choice, n, 64, 36), words = make('Panel', choice, '', { class: 'MwAbout', hittest: 'true' });
+        const called = make('Label', words, '', { hittest: 'false' }), key = make('Label', words, '', { class: 'MwCap', hittest: 'false' });
+        words.SetPanelEvent('onactivate', guard(() => useSetup(n)));
+        tip(draw({ split: false, tiles: 'equal', views: [{}] }), () => chosen.setups[n - 1].name);
+        controls.push(() => {
+            const setup = chosen.setups[n - 1];
+            choice.visible = !!setup;
+            if (!setup || page !== start) return;
+            choice.SetHasClass('MwOn', ready() && current() === n);
+            draw(setup);
+            put(called, setup.name);
+            key.visible = !!setup.key;
+            put(key, keyName(setup.key));
+        });
+    }
+    const dresses = make('Panel', start.body, '', { class: 'MwRow', hittest: 'false' });
+    [...options.styles.map((style) => style.name), 'Yours'].forEach((name, i, all) => {
+        const n = (i + 1) % all.length, b = word(dresses, 'MwWord', name, () => useStyle(n));          // 0, the last one: the look made by hand
+        controls.push(() => { b.visible = n > 0 || options.hasOwn(); b.SetHasClass('MwOn', options.style() === n); });
+    });
+    const firstKeys = make('Panel', start.body, 'MwFirstKeys', { class: 'MwKeyList', hittest: 'false' });
+    for (const [action, text] of [['toggle', 'Show or hide the views'], ['next', 'Next player'], ['options', 'These options']]) {
+        const line = keyLine(firstKeys, '', text, () => ACTIONS[action]());
+        line.GetChild(0).AddClass('MwCap');
+        controls.push(() => { line.visible = !!chosen.keys[action]; put(line.GetChild(0), keyName(chosen.keys[action])); });
+    }
+    gameKey(firstKeys, 'SpectatorToggleFreeCursor', 'Mouse pointer');
+    check(start, 'Open this page at the next start', 'window', 'guide');
     // The page of the setups needs no preview: every one has a small drawing of the screen.
     setups.body.AddClass('MwTall');
     controls.push(() => { scene.visible = page !== setups; });
     for (let i = 0; i < about.most; i++) {
-        const n = i + 1, r = make('Panel', setups.body, '', { class: 'MwRow MwSetup', hittest: 'false' }), picture = make('Button', r, '', { class: 'MwDrawing' });
-        const fields = views.map(() => make('Panel', picture, '', { class: 'MwArea', hittest: 'false' })), name = make('TextEntry', r, '', { class: 'MwName', maxchars: '24' });
+        const n = i + 1, r = make('Panel', setups.body, '', { class: 'MwRow MwSetup', hittest: 'false' }), draw = sketch(r, n, 48, 27), name = make('TextEntry', r, '', { class: 'MwName', maxchars: '24' });
         nameFields.push(name);
-        let drawn = '';
         const rename = guard(() => { if (chosen.setups[i] && name.text !== chosen.setups[i].name) options.rename(n, name.text); });
-        picture.SetPanelEvent('onactivate', guard(() => useSetup(n)));
-        tip(picture, () => 'Use this setup' + (chosen.setups[i].key ? '  [' + keyName(chosen.setups[i].key) + ']' : ''));
+        tip(draw({ split: false, tiles: 'equal', views: [{}] }), () => 'Use this setup' + (chosen.setups[i].key ? '  [' + keyName(chosen.setups[i].key) + ']' : ''));
         name.SetPanelEvent('oninputsubmit', () => { rename(); $.DispatchEvent('DropInputFocus', name); });
         name.SetPanelEvent('onblur', rename);
         keyField(r, n, () => chosen.setups[i] ? chosen.setups[i].key : '');
@@ -1013,17 +1074,7 @@
             r.SetHasClass('MwOn', ready() && current() === n);
             again.enabled = ready();
             if (name.text !== setup.name && !name.BHasKeyFocus()) name.text = setup.name;
-            const at = drawing(setup), now = at.join(' ');
-            if (now === drawn) return;
-            drawn = now;
-            fields.forEach((f, k) => {
-                f.visible = k < at.length;
-                if (!f.visible) return;
-                const [x, y, w, h] = at[k].map((v, side) => Math.round(v * (side % 2 ? 27 : 48) / 240));
-                f.style.position = x + 'px ' + y + 'px 0px';
-                f.style.width = w + 'px';
-                f.style.height = h + 'px';
-            });
+            draw(setup);
         });
     }
     const keepers = make('Panel', setups.body, '', { class: 'MwRow', hittest: 'false' });
@@ -1125,14 +1176,21 @@
         : 'Some keys belong to the game while you watch and will not work. In a replay, only keys that work can be chosen.')));
     const back = word(box, 'MwReset', '', () => {});
     const sure = twice(back, () => change(() => { if (page === setups) { options.resetSetups(); used = 0; } else options.reset(page.names); }), () => page === setups);
+    controls.push(() => { back.visible = page !== start; });
     controls.push(() => put(back.GetChild(0), page !== setups ? 'Reset this page' : sure() ? 'Click again: your own setups will be gone' : 'Back to the original setups'));
-    page = setups;
+    page = start;
 
     function showOptions(on) {
         if (on === optionsOpen) return;
         optionsOpen = on;
         asking = '';
         pointer();
+    }
+    function greet() {                          // the page to start with, once: as soon as there is somebody to show
+        if (!state.guide || !loaded || optionsOpen || state.clean || !state.open || !usable() || !present(opened[0].player)) return;
+        state.guide = false;
+        page = start;
+        showOptions(true);
     }
     function toggleOptions() { showOptions(!optionsOpen); refresh(); sync(); }
     function placeOptions() {                   // beside the picture, which stays where it is while border and bar change; or on it when there is no room
@@ -1215,9 +1273,7 @@
     for (const action of ['toggle', 'split', 'add', 'select', 'camera', 'hud', 'options']) keyLine(ourKeys, action, action === 'toggle' ? 'Other views' : KEYS[action], () => ACTIONS[action]());
     for (const [action, text] of [['SpectatorNextTarget', 'Next player'], ['SpectatorPrevTarget', 'Previous player'], ['ToggleSpectatorCamera', 'Change camera'], ['SpectatorInEye', 'Zoom in'],
         ['SpectatorChase', 'Zoom out'], ['ToggleSpectatorTeam', 'Change team'], ['SpectatorToggleFreeCursor', 'Mouse pointer']]) {
-        const line = make('Panel', gameKeys, action, { class: 'MwLine', hittest: 'false' });
-        make('Label', line, '', { class: 'MwGameKey', html: 'true', text: "{g:citadel_binding:'Spectator." + action + "'}", hittest: 'false' });       // the game puts in the user's key
-        label(line, '', text).AddClass('MwKeyText');
+        gameKey(gameKeys, action, text);
     }
     let theirBox = null, report = null, lowered = false;
     function fillBox(on) {
@@ -1369,5 +1425,5 @@
         orders();
     }));
     every(0.1, guard(() => { ticks++; if (!loaded) load(); refresh(); sync(); publish(); }));
-    every(1, guard(() => { findCards(); if (waiting) useSetup(waiting); menuEntry(); showHelp(); watchRate(); save(); }));
+    every(1, guard(() => { findCards(); if (waiting) useSetup(waiting); menuEntry(); showHelp(); watchRate(); greet(); save(); }));
 })(mwOptions(MW_SETTINGS), MW_STOCK);
