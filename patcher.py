@@ -123,12 +123,14 @@ def locate(img):
     # player number -> player controller; gives the entity list and the entity lookup
     f = img.one('slot_to_controller', '48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 1D 85 C9 78 19 3B 48 10 7D 14 8D 51 01 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ??')
     sym['game_controller'], sym['game_entities'], sym['game_entity_by_index'] = f, img.target(f + 31), img.target(f + 36)
-    # console variables: lea rdx,[name] ; (xor eax,eax ;) lea rcx,[variable]. The value block hangs off variable+8
-    for variable, between in (('spec_track', ''), ('r_farz', '33 C0 '), ('hud_free_cursor', '')):
+    # console variables: lea rdx,[name] ; (one more instruction ;) lea rcx,[variable]. The value block hangs off variable+8
+    for variable, between in (('spec_track', ''), ('r_farz', '33 C0 '), ('hud_free_cursor', ''), ('r_citadel_upscaling', ''), ('citadel_camera_hero_fov', '48 89 44 24 28 '),
+                              ('sensitivity', '48 89 44 24 28 '), ('m_yaw', '33 C0 '), ('zoom_sensitivity_ratio', '48 89 44 24 28 '), ('mouse_inverty', ''),
+                              ('citadel_camera_pitch_inverted', ''), ('citadel_observer_roaming_speed', '?? ' * 95)):
         name = img.string(variable)
         regs = [m for m in img.search(f'48 8D 15 ?? ?? ?? ?? {between}48 8D 0D ?? ?? ?? ??') if img.target(m + 3) == name]
         need(len(regs) == 1, f'{variable} registration: found {len(regs)}')
-        sym['game_' + variable] = img.target(regs[0] + 10 + len(bytes.fromhex(between))) + 8
+        sym['game_' + variable] = img.target(regs[0] + 10 + len(between.split())) + 8
     # UI engine: loaded 1Ah bytes before its well-known error text is
     name = img.string("Can't call Panorama Symbol constructor outside panorama.dll", whole=False)
     uses = [m for m in img.search('48 8D 0D ?? ?? ?? ??') if img.target(m + 3) == name]
@@ -159,14 +161,41 @@ def locate(img):
     sym['slot_event'] = img.vtable('CCitadelHudUtils') + 8
     sym['slot_camera'] = img.vtable('CCitadel_UI_MonitorPanel') + 0x2A8
     sym['slot_place'] = img.vtable('CCitadel_Hud_Health') + 0x40
-    for key in ('event', 'camera', 'place'):
+    sym['slot_listener'] = img.vtable('CSource2Client') + 0x1A0
+    for key in ('event', 'camera', 'place', 'listener'):
         site[key] = sym.pop('slot_' + key)
         sym['game_' + key] = u64(mem, site[key]) - img.base
         need(img.code[0] <= sym['game_' + key] < img.code[1], f'{key}: table entry is not code')
     need(mem[sym['game_camera']:][:5] == b'\x48\x89\x5c\x24\x08', 'camera: unexpected code')
+    # where the sound is heard from: begins with the place and the angles of the main view
+    f = sym['game_listener']
+    img.one('listener', '48 89 5C 24 08 57 48 83 EC 20 41 8B C8 41 8B D8 48 8B FA E8 ?? ?? ?? ?? 8B CB F2 0F 10 00 F2 0F 11 07 8B 40 08 89 47 08 '
+            'E8 ?? ?? ?? ?? 8B CB F2 0F 10 00 F2 0F 11 47 0C 8B 40 08 89 47 14', f, f + 0x3E)
+    sym['game_view_origin'], sym['game_view_angles'] = img.target(f + 0x14), img.target(f + 0x29)
+    need(all(img.code[0] <= sym[key] < img.code[1] for key in ('game_view_origin', 'game_view_angles')), 'listener: calls something that is not code')
+    # the sounds of hits given and taken are made for the watched player only. Playing what was collected: xor ecx,ecx ; call local controller ;
+    # mov cl,1 ; mov r14,rax ; call viewed pawn ; mov rsi,rax ; test rax,rax ; ... ; call handle of ; cmp [rax],ebx (whose sounds these are)
+    f = img.one('hit sounds', '33 C9 E8 ?? ?? ?? ?? B1 01 4C 8B F0 E8 ?? ?? ?? ?? 48 8B F0 48 85 C0 74 ?? 48 8D 94 24 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ?? 39 18 74')
+    name = img.string('CCitadelAudioLimiter::PlayAllSounds')
+    need(any(img.target(r + 3) == name for r in img.search('48 8D 0D ?? ?? ?? ??', f - 0x100, f)), 'hit sounds: another function')
+    need(img.target(f + 3) == sym['game_local_controller'] and img.target(f + 13) == site['viewed'][0], 'hit sounds: does not ask for the viewed pawn')
+    # ... collecting them. Message about damage: mov cl,1 ; call viewed pawn ; test rax,rax ; jz out ; cmp rax,rbp (who hit) ; jne out ; cmp esi,3 (how)
+    # Its sound: mov cl,1 ; mov ebx,edx (who was hit) ; call viewed pawn ; ... ; mov rbp,rax ; call entity ; mov r14,rax ; test rax,rax ; jz out
+    # Shots that arrive: cmp [rcx],0 (name) ; jz out ; mov cl,1 ; call viewed pawn ; test rax,rax ; jz ok ; cmp rax,rbx (who shot) ; je ok ; ... own team: out
+    given = [img.one('hits given: ' + what, pattern) + at for what, pattern, at in (
+        ('message', 'B1 01 E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 48 3B C5 0F 85 ?? ?? ?? ?? 83 FE 03', 2),
+        ('sound', 'B1 01 8B DA E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 8B D3 48 8B E8 E8 ?? ?? ?? ?? 4C 8B F0 48 85 C0 0F 84', 4),
+        ('shots', '80 39 00 0F 84 ?? ?? ?? ?? B1 01 E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 3B C3 74', 11))]
+    need(all(img.target(at + 1) == site['viewed'][0] for at in given), 'hits given: does not ask for the viewed pawn')
+    # ... and those the server sends for certain players only (start, stop, stop by number, set a value, set fields). mov cl,1 ; mov r14,rdx (message) ;
+    # call viewed pawn ; mov rbp,rax ; test rax,rax ; jz out ; lea rcx,[r14+48h] (the players it is for)
+    sent = list(img.search('B1 01 4C 8B F2 E8 ?? ?? ?? ?? 48 8B E8 48 85 C0 0F 84 ?? ?? ?? ?? 49 8D 4E 48'))
+    need(len(sent) == 5 and all(img.target(r + 6) == site['viewed'][0] for r in sent), 'sounds for certain players: not five places that ask for the viewed pawn')
+    site['hits'] = [f + 12, *given, *(r + 5 for r in sent)]
     for name, cls in dict(health='Hud_Health_Container', abilities='Hud_Abilities', passives='Hud_PassiveAbilities', icon='AbilityIcon',
-                          souls='Hud_SoulAP_Container', card='Hud_TopBar_Player').items():
+                          souls='Hud_SoulAP_Container', status='StatusEffects', crosshair='AbilityHUDPanels_Container', card='Hud_TopBar_Player').items():
         sym['vt_' + name] = img.vtable('CCitadel_' + cls)
+    need(u64(mem, sym['vt_status'] + 0x2a8) == u64(mem, sym['vt_souls'] + 0x2a8), 'status effects: another way of setting their player')
     for name, cls in dict(actives='CActiveAbilitiesMenu', active_icon='CDraggableAbilityIcon', items='CCitadelModsPurchasedPanel',
                           item_icon='CCitadelModIcon').items():
         sym['vt_' + name] = img.vtable(cls)
@@ -175,6 +204,17 @@ def locate(img):
     need(any(img.target(c + 1) == site['viewed'][0] for c in img.search('E8 ?? ?? ?? ??', f, f + 0x40)), 'health bar: does not ask for the viewed pawn')
     need(mem[plain:plain + 10] == bytes.fromhex('48 8B 49 08 48 8B 01 48 FF A0'), 'health bar: unexpected code')
     sym['game_place_plain'] = plain
+    # Panels that are updated by a callback for one event of the user interface, once for every picture: lea rdx,[callback] ; mov [rsp+..],rdx ;
+    # lea r8,[rsp+..] ; movzx edx,[event] ; mov r9b,1 ; mov [rsp+..],panel ; call [rax+150h]. The effects panel shows which event it is.
+    regs = {}
+    for m in re.finditer(rb'\x48\x8d\x15(....)\x48\x89(?:.|\x54\x24).\x4c\x8d(?:.|\x44\x24).\x0f\xb7\x15(....)\x41\xb1\x01.{4,7}?\xff\x90\x50\x01\0\0', mem, re.S):
+        if img.code[0] <= m.start() < img.code[1]:
+            regs.setdefault(img.target(m.start(2)), []).append(m.start(1))
+    made = [m for m in img.search('48 8D 05 ?? ?? ?? ??') if img.target(m + 3) == sym['vt_status']]
+    each = [event for event, places in regs.items() if len(places) > 25 and any(m < p < m + 0x400 for m in made for p in places)]
+    need(len(each) == 1, f'event for every picture: found {len(each)}')
+    site['picture'] = [(p, img.target(p)) for p in regs[each[0]]]
+    need(all(img.code[0] <= f < img.code[1] and f % 16 == 0 for _, f in site['picture']), 'callbacks for every picture')
     # The constructors of the health and souls panel register a handler for "another player is being watched": lea r8,[handler] ; lea rdx,[event
     # name], and handlers for messages of the server: lea rcx,[handler] ; mov [rsp+20h],rdi (the panel) ; mov [rsp+28h],rcx
     name, tables, site['message'] = img.string('spec_target_updated'), img.search('48 8D 05 ?? ?? ?? ??'), []
@@ -186,6 +226,20 @@ def locate(img):
         direct = [r for m in made for r in img.search('48 8D 0D ?? ?? ?? ?? 48 89 7C 24 20 48 89 4C 24 28', m, m + 0x200)]
         need(len(direct) == count, f'{panel} panel messages: found {len(direct)}')
         site['message'] += direct
+    # The text in the middle ("Petrified") and the list of effects at the left hear from the server directly, too, when an effect begins:
+    # mov [rsi+30h],rdi (the panel) ; lea rax,[handler] ; mov [rsi+38h],rax    and    lea r8,[handler] ; mov [rdi+0B8h],rax
+    for cls, code, skip in (('CCitadelHudModifierMessage', '48 89 7E 30 48 8D 05 ?? ?? ?? ?? 48 89 46 38', 4),
+                            ('CCitadel_Hud_Modifiers', '4C 8D 05 ?? ?? ?? ?? 48 89 87 B8 00 00 00', 0)):
+        vt = img.vtable(cls)
+        direct = [r + skip for m in tables if img.target(m + 3) == vt for r in img.search(code, m, m + 0x200)]
+        need(len(direct) == 1, f'{cls} messages: found {len(direct)}')
+        site['message'] += direct
+    # the crosshair panel's handler for that event only sets a mark: make all parts again with the next picture
+    made = [m for m in tables if img.target(m + 3) == sym['vt_crosshair']]
+    regs = {img.target(r + 3) for m in made for r in img.search('4C 8D 05 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ??', m, m + 0x200) if img.target(r + 10) == name}
+    need(len(regs) == 1, f'crosshair panel event: found {len(regs)}')
+    sym['game_crosshair_renew'] = f = regs.pop()
+    need(mem[f:f + 2] == b'\xc6\x81' and mem[f + 6:f + 8] == b'\x01\xc3', 'crosshair panel: unexpected code')
     for i, m in enumerate(site['message']):
         f = sym[f'game_message{i}'] = img.target(m + 3)
         need(any(img.target(c + 1) == site['viewed'][0] for c in img.search('E8 ?? ?? ?? ??', f, f + 0x150)), f'message {i}: does not ask for the viewed pawn')
@@ -206,6 +260,13 @@ def locate(img):
                 '83 F8 04 75 08 32 C0 48 83 C4 20 5B C3 48 8B 05 ?? ?? ?? ?? 83 78 58 00 0F 9F C0')
     need(img.target(f + 0x3D) == sym['game_hud_free_cursor'], 'mouse pointer: another console variable')
     sym['game_cursor'], site['cursor'] = f, f + 0x30
+    # Stamina: how much of it has come back is worked out at the end of every player's own update, but only for the watched player: cmp rax,rdi ;
+    # jne +0Ch ; lea rcx,[player.abilities] ; call refresh. Without the jne the game does it for all players
+    f = img.one('stamina', 'E8 ?? ?? ?? ?? 48 3B C7 75 0C 48 8D 8F ?? ?? 00 00 E8 ?? ?? ?? ??')
+    need(img.target(f + 1) == site['viewed'][0], 'stamina: does not ask for the viewed pawn')
+    refresh = img.target(f + 18)
+    img.one('stamina: refresh', '48 8D 8B ' + struct.pack('<I', img.field('m_ResourceStamina')).hex(' '), refresh, refresh + 0x60)
+    site['stamina'] = f + 8
     sym['game_image'] = 0
     for name in ('CreateFileW', 'ReadFile', 'WriteFile', 'CloseHandle', 'GetModuleFileNameW', 'GetCommandLineW', 'TerminateProcess', 'GetModuleHandleA', 'GetProcAddress'):
         sym['imp_' + name] = img.imported('KERNEL32.dll', name)
@@ -243,6 +304,26 @@ def locate(img):
     for text in ('48 8B F9', 'E8 ?? ?? ?? ?? 4C 8B F8', '45 33 E4', '0F 28 47 20 48 8D 8D 20 03 00 00'):    # rdi = monitor, r15 = world, r12 = 0, camera at rdi + 20h
         img.one(f'monitor view: {text}', text, f - 0x400, f)
     site['view'] = f + 7
+    # Split screen, the main picture's place: the set-up of the main view asks a function for x, y, width and height. lea r9,[view.width] ;
+    # lea r8,[view.y] ; mov [rsp+20h],r14 (view.height) ; lea rdx,[view.x] ; mov [rsp+..],ecx ; call
+    f = img.one('main view', '4C 8D 8D ?? ?? ?? ?? 4C 8D 85 ?? ?? ?? ?? 4C 89 74 24 20 48 8D 95 ?? ?? ?? ?? 89 8C 24 ?? ?? ?? ?? E8 ?? ?? ?? ??')
+    x = i32(mem, f + 22)
+    need((i32(mem, f + 10), i32(mem, f + 3)) == (x + 8, x + 16), 'main view: unexpected order of the fields')
+    site['viewport'], sym['game_viewport'] = f + 33, img.target(f + 34)
+    # its last step: movss [view.aspect],xmm0 ; mulss xmm0,[0.75] ; movaps xmm1,xmm0 ; movss xmm0,[view.fov] ; call widen ; [view.fov] = result
+    f = img.one("main view's field of view", 'F3 0F 11 85 ?? ?? ?? ?? F3 0F 59 05 ?? ?? ?? ?? 0F 28 C8 F3 0F 10 85 ?? ?? ?? ?? E8 ?? ?? ?? ??', f, f + 0x200)
+    need((i32(mem, f + 4), i32(mem, f + 23)) == (x + 0xB0, x + 0x74), 'main view: unexpected place of the field of view')
+    site['widen'], sym['game_widen'] = f + 27, img.target(f + 28)
+    for name, field in (('scaled width', x + 12), ('scaled height', x + 20)):      # mov [view.scaled_..],eax between the two calls; mw_widen changes them
+        img.one(f'main view: {name}', '89 85 ' + struct.pack('<i', field).hex(' '), site['viewport'], site['widen'])
+    # and the matrices "point of the world -> place on the screen" of the main view: three of them side by side (world -> view, view ->
+    # projection, world -> projection) and a fourth on the stack; everything in the HUD that follows something in the world uses the third
+    f = img.one('main view matrices', '4C 8D 0D ?? ?? ?? ?? 48 89 44 24 28 4C 8D 05 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 49 8D 56 10 48 89 44 24 20 E8 ?? ?? ?? ??')
+    x = img.target(f + 15)
+    need((img.target(f + 3), img.target(f + 22)) == (x + 64, x + 128), 'main view matrices: unexpected order')
+    site['matrices'], sym['game_matrices'] = f + 35, img.target(f + 36)
+    for name in 'viewport', 'widen', 'matrices':
+        need(img.code[0] <= sym['game_' + name] < img.code[1], f'main view: the call for the {name} leads out of the code')
     return sym, offsets, site
 
 
@@ -292,7 +373,7 @@ def patch(data, obj=None):
         else: need(n in ('.drectve', '.chks64', '.debug', '.voltbl'), f'unexpected section {n} in object file')
     at = align(len(img.mem), salign)
     start = {}
-    room = 64 * (len(site['viewed']) + 2 + 2 * len(site['list']))               # hooks written below, in front of the compiled code
+    room = 64 * (len(site['viewed']) + 2 + 2 * len(site['list'])) + 16 * len(site['picture'])      # hooks written below, in front of the compiled code
     for key, extra in (('code', room), ('data', 64)):                           # data: the lock of the model list
         start[key] = at
         at += extra
@@ -346,6 +427,13 @@ def patch(data, obj=None):
     code += b'\x48\x85\xdb\x0f\x84' + struct.pack('<i', none - (here + 25)) + b'\xe9' + struct.pack('<i', entry + 12 - (here + 30))   # test rbx,rbx ; je none ; jmp back
     need(len(code) == 30, 'minimap check size')
     blob['code'][here - start['code']:here - start['code'] + len(code)] = code
+    # the callbacks for every picture:  mw_picture(panel, .., .., callback)
+    pictures = []
+    for i, (place, callback) in enumerate(site['picture']):
+        front = start['code'] + room - 64 - 16 * (i + 1)                          # the last 64 bytes are those of "view"
+        code = b'\x4c\x8d\x0d' + struct.pack('<i', callback - (front + 7)) + b'\xe9' + struct.pack('<i', where['mw_picture'] - (front + 12))    # lea r9,[callback] ; jmp
+        blob['code'][front - start['code']:front - start['code'] + len(code)] = code
+        pictures.append((place, front))
     # the model list: one thread at a time. [lock] is 1 while a thread is at work there, [lock + 4] counts how often another one had to wait.
     # (No unwind data for these hooks: they call nothing, and nothing in them can fail.)
     lock, locks = start['data'], []
@@ -389,19 +477,27 @@ def patch(data, obj=None):
     jump = lambda src, dst: struct.pack('<i', dst - (src + 5))
     write(site['hud_call'] + 1, jump(site['hud_call'], where['mw_frame']))
     write(site['tick'], b'\xe9' + jump(site['tick'], where['mw_tick']))
+    for place, front in pictures:
+        write(place, struct.pack('<i', front - (place + 4)))
     write(entry, b'\xe9' + jump(entry, here) + b'\x90' * 7)
     for old_code, n, new_code in locks:
         write(old_code, b'\xe9' + jump(old_code, new_code) + b'\x90' * (n - 5))
     for entry, here in zip(site['viewed'], stub):
         write(entry, b'\xe9' + jump(entry, here))
     write(site['view'], b'\xe8' + jump(site['view'], view))
-    write(site['game_health_clear'] + 3, struct.pack('<i', where['mw_health_clear'] - (site['game_health_clear'] + 7)))
+    for key in ('viewport', 'widen', 'matrices'):
+        write(site[key], b'\xe8' + jump(site[key], where['mw_' + key]))
+    for at in site['hits']:
+        write(at, b'\xe8' + jump(at, where['mw_hits']))
+    for key in ('health_clear', 'souls_target'):
+        write(site['game_' + key] + 3, struct.pack('<i', where['mw_' + key] - (site['game_' + key] + 7)))
     for i, a in enumerate(site['message']):
         write(a + 3, struct.pack('<i', where[f'mw_message{i}'] - (a + 7)))
-    for key in ('event', 'camera', 'place'):
+    for key in ('event', 'camera', 'place', 'listener'):
         write(site[key], struct.pack('<Q', img.base + where['mw_' + key]))
     for a in site['unhide'] + [site['cursor']]:
         write(a, b'\xeb')
+    write(site['stamina'], b'\x90\x90')
     # new sections
     for i, (key, name, flags) in enumerate((('code', b'.mwtext', 0x60000020), ('data', b'.mwdata', 0xC0000040), ('pdata', b'.mwpdata', 0x40000040))):
         out += bytes(align(len(out), falign) - len(out))

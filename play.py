@@ -1,4 +1,4 @@
-"""Multiwatch: starts Deadlock with the second view.
+"""Multiwatch: starts Deadlock with the extra views, and beside it the page for a second screen, OBS or a Stream Deck (dock/dock.py).
 
   Multiwatch.bat                 start the game
   Multiwatch.bat <replay>        start it with a replay: a .dem file, or the match number of a replay you have downloaded
@@ -8,7 +8,7 @@
 Your normal Deadlock is only read, never changed. The changed files go into a small second game folder (about 700 MB, "game" next to
 this file); everything else is read from the normal installation. After a game update, or a change in settings.json, the second folder
 is brought up to date at the next start."""
-import ctypes, hashlib, json, os, re, shutil, subprocess, sys, winreg
+import ctypes, hashlib, json, os, re, shutil, subprocess, sys, tempfile, threading, winreg
 from ctypes import wintypes
 from pathlib import Path
 import build, patcher
@@ -137,7 +137,7 @@ def update(game, folder, settings):
     print('Preparing the second game folder (first start, game update or changed settings) ...', flush=True)
     # everything that can fail comes before the first change
     try:
-        build.choices(settings, {**build.CHOICES, **build.VIEW})
+        build.choices(settings, {**build.CHOICES, **build.VIEW, **build.DOCK})
     except ValueError as e:
         raise Problem(f'settings.json: {e}. README.md lists what is possible.')
     new = {}
@@ -147,11 +147,15 @@ def update(game, folder, settings):
         except patcher.PatchError as e:
             raise Problem(f'This version of Deadlock does not fit the mod yet, so nothing was changed ({name.rsplit("/", 1)[1]}: {e}).')
     new['citadel/gameinfo.gi'] = gameinfo((game / 'citadel/gameinfo.gi').read_text(encoding='utf-8', errors='surrogateescape'), game, folder).encode('utf-8', 'surrogateescape')
+    with tempfile.TemporaryDirectory() as out:
+        try:
+            vpk, cfg = build.build(game, settings_file, Path(out))
+        except ValueError as e:
+            raise Problem(f'This version of Deadlock does not fit the mod yet, so nothing was changed ({e}).')
+        new['citadel/addons/pak01_dir.vpk'], new['citadel/cfg/multiwatch.cfg'] = vpk.read_bytes(), cfg.read_bytes()
     folder.mkdir(parents=True, exist_ok=True)
     fresh(stamp).write_text(json.dumps({'made by': 'Multiwatch'}))
-    shutil.rmtree(folder / 'build', ignore_errors=True)
-    vpk, cfg = build.build(game, settings_file, folder / 'build')
-    new['citadel/addons/pak01_dir.vpk'], new['citadel/cfg/multiwatch.cfg'] = vpk.read_bytes(), cfg.read_bytes()
+    shutil.rmtree(folder / 'build', ignore_errors=True)                         # earlier versions of the mod left it there
     copies = [f for f in [*files, 'citadel/steam.inf', 'citadel/gameinfo_branchspecific.gi'] if f not in new and (game / f).is_file()]
     for f in copies:
         if not (folder / f).is_file() or state(folder / f) != state(game / f):
@@ -196,6 +200,24 @@ def find_replay(name, game, folder):
     return f'replays/{target.stem}'
 
 
+def start_dock(settings, pid, *options):
+    """the web page with buttons for OBS, a second screen or a Stream Deck: a program of its own, which ends with the game (process pid)"""
+    dock = build.choices(settings, build.DOCK)['dock']
+    if not dock['on']:
+        return
+    command = [sys.executable, str(here / 'dock/dock.py'), f'--pid={pid}', f'--port={dock["port"]}', *options]
+    helper = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW,
+                              env={**os.environ, 'MULTIWATCH_DOCK_PASSWORD': dock['password']})      # every program could read it in the command line
+    too_long = threading.Timer(20, helper.kill)
+    too_long.start()
+    with helper.stdout:
+        ready = helper.stdout.readline()                                        # it says so as soon as it answers, or ends without a word
+    too_long.cancel()
+    if ready:
+        return print(f'Dock for OBS, a second screen or a Stream Deck: http://127.0.0.1:{dock["port"]}/')
+    print(f'No dock this time: another program uses port {dock["port"]}. Choose another one in settings.json ("dock").' if helper.wait() == 3 else 'No dock this time: it could not start.')
+
+
 def main(args):
     if args and args[0] in ('-h', '--help', '/?', 'help'):
         return print(__doc__)
@@ -230,9 +252,10 @@ def main(args):
     command = [str(folder / 'bin/win64/deadlock.exe'), '-game', str(folder / 'citadel'), '-insecure', '-novid', *settings.get('start_options', '').split(), '+exec', 'multiwatch']
     if args:
         command += ['+playdemo', find_replay(args[0], game, folder)]
-    subprocess.Popen(command, cwd=folder / 'bin/win64', env={**os.environ, 'SteamAppId': APP, 'SteamGameId': APP, 'USRLOCALCITADEL': str(user_settings(folder))},
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.DETACHED_PROCESS)
-    print('Deadlock is starting. Keys while you spectate: see README.md.')
+    deadlock = subprocess.Popen(command, cwd=folder / 'bin/win64', env={**os.environ, 'SteamAppId': APP, 'SteamGameId': APP, 'USRLOCALCITADEL': str(user_settings(folder))},
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.DETACHED_PROCESS)
+    print('Deadlock is starting. Keys while you spectate: see README.md.', flush=True)
+    start_dock(settings, deadlock.pid, f'--game={game}')
 
 
 if __name__ == '__main__':
