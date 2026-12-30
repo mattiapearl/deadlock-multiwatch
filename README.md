@@ -78,10 +78,9 @@ Type these in a terminal in the folder of the mod (in the Explorer: click the ad
 | `Multiwatch.bat 123456789` | the same, straight into a replay you have downloaded (its match number) |
 | drop a `.dem` file on `Multiwatch.bat` | the same with that file |
 | `Multiwatch.bat update` | only brings the second game folder up to date |
-| `Multiwatch.bat remove` | deletes the second game folder and those for lobbies and for Multiwatch Live, with your choices in the game and the replays you downloaded in this copy |
+| `Multiwatch.bat remove` | deletes the second game folder and the one for lobbies, with your choices in the game and the replays you downloaded in this copy |
 | `"Multiwatch Lobby.bat"` | starts Deadlock with the extra views for [custom matches on Valve's servers](#custom-matches-on-valves-servers) |
 | `"Multiwatch Match.bat"` | opens a live match on this PC and the observer's game with every view: [your own server](#your-own-server-without-vac) |
-| `"Multiwatch Live.bat"`, `"Multiwatch Seat.bat"` | for [live matches on any server](#multiwatch-live), on the main PC and on every other PC |
 
 **A new version of the mod:** extract the new ZIP over the old folder. What you have chosen in the game stays; `settings.json` is replaced. With git
 it is `git clone https://github.com/mattiapearl/deadlock-multiwatch.git` once, and `git pull` for each new version.
@@ -89,7 +88,7 @@ it is `git clone https://github.com/mattiapearl/deadlock-multiwatch.git` once, a
 **Your normal Deadlock is only read, never changed.** The changed files are in a second, small game folder of about 650 MB: `game` in the folder of
 the mod, or `deadlock-multiwatch` on Deadlock's drive if the mod is on another one. Everything else is read from your normal installation. After a
 game update the folder is renewed at the next start. If the mod does not fit the new version, it says so and changes nothing. Multiwatch Lobby makes a folder
-of its own next to it, `game-lobby`, and so does Multiwatch Live, `game-main` or `game-seat`, with Valve's own program files.
+of its own next to it, `game-lobby`.
 
 The second copy starts with your normal settings and keys. What you change in it stays in it: your settings and keys in Steam Cloud are left
 alone. (Only the game's own list of hero builds is refreshed there, as at every normal start.) `Multiwatch Lobby.bat` is different: it uses your normal
@@ -325,13 +324,12 @@ Everything else follows along. A mark shows what is a scene's or a view's own, a
 
 ## Live matches
 
-The first three have no delay you would notice.
+The first two have no delay you would notice.
 
 | Where | How |
 |---|---|
 | custom match on Valve's servers | [`Multiwatch Lobby.bat`](#custom-matches-on-valves-servers): one game in one spectator slot shows all views |
 | your own server without VAC, for example at a LAN | [`Multiwatch Match.bat`](#your-own-server-without-vac): the same |
-| any server, without a changed program file | [**Multiwatch Live**](#multiwatch-live): every extra view comes from another normal game, with its own account and slot |
 | broadcast (`playcast "<address>"` in the console), about a minute behind the match | this mod; tested with a normal match and with Street Brawl |
 | the game's Watch list | it opens the broadcast, so this mod works there too, just as far behind |
 
@@ -362,94 +360,7 @@ that, running cooldowns go on, but new ones mostly show only after the next visi
 
 **Your account.** The changed `client.dll` runs with VAC in plain sight: the mod hides nothing and works around nothing. Valve's VAC rules are against changes
 "designed to give one player an advantage over another". This one shows more only to spectators, never to a player on a team. How VAC judges it is not known, and a
-ban can come long after the match. So observe with a separate account that shares no phone number with your main one, or use Multiwatch Live.
-
-### Multiwatch Live
-
-The same windows, buttons and keys as in a replay, in a normal Deadlock with VAC and without `-insecure`. Every extra view is the live picture of another
-normal Deadlock, which sits in a spectator slot of its own. Windows draws that picture exactly over the frame in the main game. No program file is changed,
-and nothing reads or writes the memory of a game.
-
-For every extra view you need **one more PC with Deadlock, a Steam account of its own and one more spectator slot** (a lobby has eight). All PCs are in one
-network, best by cable, and have Edge or Chrome. Windows brings Edge along.
-
-On the main PC:
-
-1. Download this folder as under [Start](#start), close Deadlock and double-click **`Multiwatch Live.bat`**. If Windows asks
-   about Python, allow it, also for public networks if the Windows settings call this network public (they do for many LANs).
-2. The window shows an address and a code for the other PCs. If it shows several addresses, the first one is usually right. The code stays the same the next time; `"Multiwatch Live.bat" newcode` makes a new one.
-3. Join the lobby as a spectator.
-
-On every other PC:
-
-1. Download the same folder, close Deadlock and double-click **`Multiwatch Seat.bat`**. Enter the address and the code. It remembers them.
-   If it stays at `Not connected`, the firewall of the main PC usually blocks Python.
-2. Join the same lobby as a spectator, then leave this PC alone. When the match starts, its game takes the spectator slot by itself and watches whomever the
-   main PC asks for.
-
-Then choose windows and players in the main game: `F6` one window, `F9` two, `F10` and `F11` a whole team (five windows, so five more PCs), `V` shows or
-hides them all.
-
-What is different from a replay:
-
-- The game runs in a window without a border that fills the screen. Leave it like that: Windows cannot put pictures over a game in full screen.
-- There are only windows. The main view of a normal game cannot be made smaller, so there is no split screen, and `F8` does nothing.
-- A small picture shows its player's own HUD, complete and as the game draws it: health, abilities with cooldowns, items, souls. Its parts cannot be switched
-  off one by one.
-- You hear the main view, and the free camera flies the main view.
-- The [page for a second screen](#dock-second-screen-obs-stream-deck) does not work here yet. A Stream Deck can send the keys.
-- For OBS or vMix, capture the whole screen. A capture of the game alone does not contain the small pictures, because Windows draws them.
-
-The pictures are about 0.06 seconds behind the other game. After you choose another player it takes about half a second until the right picture is there; until
-then the frame is empty, and it never shows somebody else. If a game freezes or a cable is pulled, its picture goes away after one to three seconds and comes
-back by itself. A game that is in another match gets no picture. Every message between the PCs is signed with the code, and the pictures are encrypted.
-
-Tested on 29 December 2026: the main game with one other game on the same PC, each on a server of our own with bots, the main game with VAC; and a normal game with
-this interface in a match with bots on one of Valve's servers, with VAC, without being removed. The orders to a seat were also tested between two systems with
-network addresses of their own. **Not tested: spectator slots in a match on Valve's servers, pictures between two PCs, and OBS.** Try it in a lobby of your own
-before an event.
-
-### Several normal games, put together in OBS
-
-**For tournament developers** · The [observer library](observer/README.md) lets a host request up to six views of one live frame.
-It needs a client integration with access to the game renderer. Steam's regular Deadlock does not load it.
-
-Here every view is a normal, unchanged Deadlock on its own computer, with its own Steam account and its own spectator slot (a lobby has eight). OBS or vMix
-puts the pictures together, large and small. One page tells each game whom to watch:
-
-![The page for two games: for each one the twelve players, and buttons for the previous player, the camera and the next player](docs/games.jpg)
-
-On every observer's computer:
-
-1. Download this folder as under [Start](#start) and double-click **`seat.py`** in the folder `dock`. Choose a long password, the same one on every computer.
-   If Windows asks about Python, allow it, also for public networks if the Windows settings call this network public (they do for many LANs). The window then
-   shows this computer's address.
-2. Only once: in Steam open **Deadlock → Properties → Launch Options** and enter `+exec multiwatch_observer`. Start Deadlock again.
-3. Join the lobby as a spectator and leave Deadlock in front. The game takes keys only while it is in front.
-
-On the director's computer, which has to be another one:
-
-```
-python dock/games.py Left=192.168.1.21 Right=192.168.1.22
-```
-
-Enter the same password and open `http://127.0.0.1:8791/`. A green dot means that the game takes orders; otherwise the page says why not. The green number is
-the last order from this page: the game does not report back whom it shows.
-
-With `--password <password>` the page also opens on a tablet or phone in the network, the first time with `?key=` and the password at the end of its address.
-Nothing is encrypted on the way: only for a network without strangers, and never a password that you use elsewhere.
-
-A Stream Deck can open addresses instead: `http://127.0.0.1:8791/do/2/watch/7` shows the seventh portrait from the left in the second game. `next`, `previous` and
-`camera` work the same way (`/do/2/next`).
-
-`seat.py` neither reads nor changes the game. It presses keys that Deadlock does not use, as a Stream Deck does, and the game's own key list says what they
-do: F13 to F24 are the twelve players, Page Up is the previous player, Page Down the next one, Home the camera. A Stream Deck on the observer's computer can
-also send these keys itself. If you use Page Up, Page Down or Home for something else in Deadlock, look at your key settings after the event: whether the game
-saves the new keys with the account was not checked.
-
-Tested on 27 December 2026: one normal game with VAC on, in a spectator slot of a server of our own, steered from this page; all twelve numbers and the three
-other buttons did the right thing. **Not tested: a lobby on Valve's servers with players in it, and more than one computer.** Try it in a lobby of your own
-before an event.
+ban can come long after the match. So observe with a separate account that shares no phone number with your main one.
 
 ### Your own server without VAC
 
@@ -484,8 +395,6 @@ A live server tells a spectator less than a replay does:
 - Stamina, "to next level" and the souls a player has not spent yet are missing in the extra views (they show the net worth).
 - Abilities appear in an extra view once the main view has been on that player. Step through all twelve players at the start of the match.
 
-In a [local test with 12 bots and one spectator](tests/panorama_probe/README.md), the main view and inset followed different players. Changing either camera left the other on its target. The test also worked with the original engine and server, the Multiwatch HUD and the modified client DLL. Some ability icons were blank until the main camera visited that hero.
-
 ## Settings file
 
 `settings.json` holds the values a new copy starts with; changes are used at the next start. What you have chosen in the game's options
@@ -496,7 +405,6 @@ counts more, until you reset that page.
 | `game` | Deadlock's `game` folder | empty = found through Steam |
 | `folder` | place of the second game folder | `game` = in the folder of the mod, or `deadlock-multiwatch` on Deadlock's drive if that is another one; any other place must be on Deadlock's drive |
 | `start_options` | more start options for the game | |
-| `live_main_options`, `live_seat_options` | the same for the main game and the other games of Multiwatch Live; without them, `start_options` counts | |
 | `window`: `open`, `hud` | extra views on, small HUDs on | `true`, `false` |
 | `window`: `views` | number of extra views | 1 to 5 |
 | `window`: `split`, `tiles` | split screen instead of windows; its parts | `true`, `false`; `equal`, `main` (main view larger) |

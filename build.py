@@ -5,7 +5,7 @@ Builds the two files the installer copies into the game, from the game's own sto
   multiwatch.cfg      console commands (mw_toggle, mw_next, mw_inset1..24, ...)
 Nothing in the game folder is changed.
 Env MW_DEV=<script file> appends that file to the script (live console for development), MW_DEV_MENU=<script file> to that of the main menu."""
-import copy, json, os, pathlib, re, subprocess, sys
+import json, os, pathlib, re, subprocess, sys
 here = pathlib.Path(__file__).parent
 sys.path.insert(0, str(here / 'tools'))
 import laco, logos, mkres, vpkx
@@ -262,7 +262,7 @@ def notice(stock, out):
     laco.rebuild(str(stock), str(out), laco.encode(tree))
 
 
-def layout(stock, out, view, windows=True):
+def layout(stock, out, view):
     """adds the windows to the stock layout; returns the panels the script needs from it"""
     tree = laco.dump_laco(str(stock))
     found = copied(tree)
@@ -280,8 +280,7 @@ def layout(stock, out, view, windows=True):
                             renderportals='true', hittest='false')
     monitors = [panel('Panel', panel('Panel', *([monitor()] if n else []), id='MwView', hittest='true'),
                      id=f'MwWindow{n}', hittest='true', **{'class': 'MwWindow'}) for n in range(WINDOWS)]
-    if windows:
-        children[at:at] = [panel('Panel', id='MwBack', hittest='false'), panel('Panel', id='MwBox', hittest='false'), panel('Panel', *monitors, id='MwRoot', hittest='false'), panel('Panel', id='MwFront', hittest='false')]
+    children[at:at] = [panel('Panel', id='MwBack', hittest='false'), panel('Panel', id='MwBox', hittest='false'), panel('Panel', *monitors, id='MwRoot', hittest='false'), panel('Panel', id='MwFront', hittest='false')]
     laco.rebuild(str(stock), str(out), laco.encode(tree))
     return found
 
@@ -298,21 +297,9 @@ def config():
     return '\n'.join(lines) + '\n'
 
 
-def windows_only(rules, chosen):
-    """for Multiwatch Live: the other views come from games of their own, with the HUD of their player. The main view cannot be made smaller, so there is no split screen"""
-    for group in chosen['window'], *chosen['setups']:
-        group['split'] = False
-    for keys in rules['keys'], chosen['keys']:
-        del keys['split'], keys['sound'], keys['hud']
-    seen = [{**setup, 'name': '', 'key': ''} for setup in chosen['setups']]
-    chosen['setups'] = [setup for n, setup in enumerate(chosen['setups']) if seen[n] not in seen[:n]]      # side by side is one window now, like the setup before it
-
-
-def script(settings, stock, live=False, pictures=()):
+def script(settings, stock, pictures=()):
     """the script of the views with these settings; `stock`: see copied(), `pictures`: [(number, name)] of the logos"""
-    rules, chosen = copy.deepcopy(CHOICES), choices(settings)
-    if live:
-        windows_only(rules, chosen)
+    rules, chosen = CHOICES, choices(settings)
     code = ''.join((here / 'ui' / name).read_text(encoding='utf-8') for name in ('options.js', 'multiwatch.js'))
     return code.replace('MW_SETTINGS), MW_STOCK);', f'{json.dumps(rules)}, {json.dumps(chosen)}, {json.dumps({**SETUPS, "logos": list(pictures)})}), {json.dumps(stock)});')
 
@@ -362,28 +349,23 @@ def team_logos(pak, folder, out):
     return made
 
 
-def build(game, settings_path, out, live=None, kept=''):
-    """live: None, or 'main' or 'seat' for the two kinds of games of Multiwatch Live, see live/live.py. kept: the choices of its last session"""
+def build(game, settings_path, out):
     settings = json.loads(pathlib.Path(settings_path).read_text(encoding='utf-8-sig'))
     out.mkdir(parents=True, exist_ok=True)
     pak = pathlib.Path(game) / 'citadel/pak01_dir.vpk'
     stock = {inner: out / ('stock_' + inner.rsplit('/', 1)[1]) for inner in (LAYOUT, SCRIPT_TEMPLATE, STYLE_TEMPLATE)}
     for inner, path in stock.items():
         extract(pak, inner, path)
-    found = layout(stock[LAYOUT], out / 'hud.vxml_c', choices(settings, VIEW)['view'], live != 'seat')
-    pictures = team_logos(pak, pathlib.Path(settings_path).parent / 'logos', out) if live != 'seat' else []
-    code = script(settings, found, bool(live), [one[:2] for one in pictures]) if live != 'seat' else ''
-    css = (here / 'ui/multiwatch.css').read_text(encoding='utf-8') if live != 'seat' else ''
-    if live:
-        code, css = (text + (here / 'live' / (live + end)).read_text(encoding='utf-8') for text, end in ((code, '.js'), (css, '.css')))
-    if kept:
-        code = f'globalThis.mwKept = {json.dumps(kept)};\n{code}'
+    found = layout(stock[LAYOUT], out / 'hud.vxml_c', choices(settings, VIEW)['view'])
+    pictures = team_logos(pak, pathlib.Path(settings_path).parent / 'logos', out)
+    code = script(settings, found, [one[:2] for one in pictures])
+    css = (here / 'ui/multiwatch.css').read_text(encoding='utf-8')
     if os.environ.get('MW_DEV'):
         code += '\n' + pathlib.Path(os.environ['MW_DEV']).read_text(encoding='utf-8')
     (out / 'multiwatch.js').write_text(code, encoding='utf-8')
     mkres.script(stock[SCRIPT_TEMPLATE], code, out / 'multiwatch.vts_c')
     mkres.style(stock[STYLE_TEMPLATE], css, out / 'multiwatch.vcss_c')
-    more = main_menu(pak, settings, stock[SCRIPT_TEMPLATE], out, [one[0] for one in pictures]) if live != 'seat' else []
+    more = main_menu(pak, settings, stock[SCRIPT_TEMPLATE], out, [one[0] for one in pictures])
     subprocess.run([sys.executable, '-B', str(here / 'tools/vpkw.py'), str(out / 'multiwatch_dir.vpk'), f"{LAYOUT}={out / 'hud.vxml_c'}",
                     f"{SCRIPT}={out / 'multiwatch.vts_c'}", f"{STYLE}={out / 'multiwatch.vcss_c'}",
                     *(f'{inner}={path}' for inner, path in more), *(f'{logos.INSIDE.format(number)}={path}' for number, _, path in pictures)], check=True, stdout=subprocess.DEVNULL)

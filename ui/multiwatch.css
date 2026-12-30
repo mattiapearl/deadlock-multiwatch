@@ -53,8 +53,6 @@
 #MwCalled .MwPlayerName { font-size: 16px; text-shadow: 0px 0px 4px 3.0 #10130D; }
 #MwTools, #MwMainTools { flow-children: right; horizontal-align: right; vertical-align: top; margin: 8px 8px 0px 0px; background-color: #10130Dc0; border-radius: 4px; }
 #MwMainTools { margin: 340px 22px 0px 0px; }        /* the main view beside windows: below the game's own box and messages */
-.MwElsewhere #MwInside { flow-children: right; margin-left: 8px; padding-top: 0px; }        /* Multiwatch Live: on a line above the picture */
-.MwElsewhere #MwCalledTeam { margin-left: 10px; vertical-align: center; }
 .MwAlone #MwSound { visibility: collapse; }        /* no other view is open */
 #MwView { width: 100%; height: 360px; vertical-align: bottom; }
 #MwMonitor, #MwPicture { width: 100%; height: 100%; }

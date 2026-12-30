@@ -42,7 +42,6 @@
     const LOW = 40;                             // so few frames a second are worth a warning
     const OPTIONS_W = 480, OPTIONS_H = 644;     // size of the options panel, as in multiwatch.css
     const MINI = { x: 170, y: 46, w: 288 };     // the window in the preview
-    const elsewhere = !rules.keys.split;        // Multiwatch Live: every other view comes from a game of its own, whose picture lies over ours. No split screen, and this game does not get slower
     const ICONS = 's2r://panorama/images/', SAVE = 'icons/icon_download.vsvg', TRASH = 'icons/icon_trash.vsvg', PLUS = 'control_icons/plus_png.vtex', CLOSE = 'control_icons/24px/x_close.vsvg';
     let opened, active;                         // the views besides the main one, in the order of their places; the one that keys and portrait buttons are for
     let top = null, middle = null;              // the game's top bar, and its display of the mid boss or of the objectives of a Street Brawl between the portraits
@@ -94,7 +93,7 @@
         const g = make('Panel', parent, '', { class: 'MwGlyph', hittest: 'false' });
         make('Panel', g, '', { class: sign, hittest: 'false' });
     }
-    const costly = (text, action) => () => keyed(text, action)() + (elsewhere ? '. Every view needs another game' : '. Every view lowers the frame rate' + (fps() ? ' (now ' + fps() + ' fps)' : ''));
+    const costly = (text, action) => () => keyed(text, action)() + '. Every view lowers the frame rate' + (fps() ? ' (now ' + fps() + ' fps)' : '');
     function lens(parent) {                     // a small photo camera, which the game has no picture of
         make('Panel', make('Panel', parent, '', { class: 'MwLens', hittest: 'false' }), '', { class: 'MwLensRing', hittest: 'false' });
     }
@@ -109,7 +108,7 @@
         tool('MwSource', 'icons/icon_eye.vsvg', 'Player or camera', (b) => openStrip('source', v, b));
         glyph(tool('MwLayout', '', 'Layout', (b) => openStrip('layout', v, b)), 'MwGlyphHalf');
         if (k) tool('MwSwap', 'hud/zipline/icon_swap_request.vsvg', keyed('Make this the main view', 'swap'), () => swap(v));
-        if (!elsewhere) tool('MwSound', 'icons/icon_sound_on.vsvg', () => keyed(source() === v && k ? 'Sound of the main view again' : 'Hear this view', 'sound')(), () => hear(v));
+        tool('MwSound', 'icons/icon_sound_on.vsvg', () => keyed(source() === v && k ? 'Sound of the main view again' : 'Hear this view', 'sound')(), () => hear(v));
         tool('MwLook', 'icons/icon_gear.vsvg', 'Look of this view', () => showLook(v));
         if (k) button(row, 'MwClose', CLOSE, () => opened.length > 1 ? 'Close this view' : keyed('Close', 'toggle')(), () => close(v));
         return row;
@@ -389,7 +388,7 @@
         if (awaited) return tell(waitText());
         asked = n;
         askedAt = ticks;
-        command((read('mw_live') ? 'citadel_spectate_topbar_player ' : 'spec_player ') + n);
+        command('spec_player ' + n);
     }
     const waitText = () => nameOf(awaited) + ' is dead: the main view changes after the respawn';
     function halt(v) { for (const o of opened) if (o !== v && o.free === 2) o.free = 1; }           // keys and mouse steer no other camera than this view's
@@ -479,7 +478,6 @@
         }
     }
     function toggleFree(v = selected()) {
-        if (elsewhere) v = views[0];
         const how = freeOf(v) === 2 ? 0 : 2;
         if (v !== selected()) choose(v);
         if (v.k && how && freeOf(views[0])) film(views[0], 0);                  // the keys would steer both
@@ -495,7 +493,6 @@
         }
     }
     function toCamera(n, v = selected()) {      // this view stands at saved camera n; the key for the free camera steers it from there
-        if (elsewhere) v = views[0];
         const c = options.camera(n);
         if (!c) return refuse('There is no camera ' + n + '.');
         if (!ready()) return;
@@ -505,13 +502,11 @@
         refresh();
     }
     function stepCamera(direction, v = selected()) {
-        if (elsewhere) v = views[0];
         const all = chosen.cameras, at = all.findIndex((c) => c.number === (spotOf(v) || v.from));
         if (!all.length) return refuse('No camera is saved yet.');
         toCamera(all[(Math.max(at, direction < 0 ? 0 : -1) + direction + all.length) % all.length].number, v);
     }
     function saveCamera(v = selected(), n = 0) {            // the place where this view is now, as one more camera or as that of camera n
-        if (elsewhere) v = views[0];
         const at = eye(v), old = options.camera(n);
         if (!at) return refuse('This view has no place yet.');
         if (old) old.at = at; else n = options.addCamera({ at });
@@ -607,7 +602,7 @@
     const seat = (n) => cards.findIndex((c) => c.n === n) + 1;                  // the player's place in the top bar, from the left; 0: none
     const placeOf = (v) => { const { x, y, w } = spot(v); return [x, y, w].join(' '); };
     const asPlace = (text) => { const [x, y, w] = text.split(' ').map(Number); return { x, y, w }; };
-    const cameraOf = (w, i) => elsewhere && i ? '' : w.camera;                  // the picture of another game has no free camera
+    const cameraOf = (w, i) => w.camera;
     const soundOf = (setup) => setup.sound < setup.views.length ? setup.sound : 0;
     const meantBy = (w) => { const c = cards[w.player - 1]; return c && present(c.n) ? c.n : 0; };         // the player it names; 0: whoever is there
     let waiting = 0, began = 0;                 // a scene put off because the portraits of its players are not there yet; when the match appeared
@@ -743,7 +738,7 @@
     }
     function sourced(word, what = '') {         // "3" or "c3"
         const i = digits(word), n = digits(what), c = what[0] === 'c' ? cameraAt(what.slice(1)) : 0;
-        return !!(inUse()[i] || Object(options.scene()).views && options.scene().views[i]) && (c > 0 ? !elsewhere || !i : n >= 0 && n <= 12) && decideSource(i, Math.max(n, 0), c);
+        return !!(inUse()[i] || Object(options.scene()).views && options.scene().views[i]) && (c > 0 || n >= 0 && n <= 12) && decideSource(i, Math.max(n, 0), c);
     }
     function decided(scope, word, value) {
         const at = scopeAt(scope), now = at !== undefined && ofLook(word) && !(options.whole(word) && typeof at === 'number') ? options.meant(word, value, at) : undefined;
@@ -753,7 +748,7 @@
         'setup next': [0, () => stepSetup(1)], 'setup previous': [0, () => stepSetup(-1)], 'setup save': [0, () => saveSetup()], 'setup update': [1, (n) => when(sceneAt(n), saveSetup)],
         'setup delete': [1, (n = '') => when(sceneAt(n), removeSetup)], setup: [1, (n = '') => when(sceneAt(n), useSetup)], setupname: [2, (n = '', name) => renamed(chosen.setups[sceneAt(n) - 1], name)],
         windows: [0, toggle], split: [0, toggleSplit], tiles: [0, () => { state.tiles = state.tiles === 'main' ? 'equal' : 'main'; refresh(); }],
-        layout: [1, (how) => (elsewhere ? ['windows'] : LAYOUTS).includes(how) && setLayout(how)],
+        layout: [1, (how) => LAYOUTS.includes(how) && setLayout(how)],
         views: [1, (n) => digits(n) >= 0 && digits(n) <= rules.window.views.max && setViews(digits(n))], add: [0, () => add()], source: [2, sourced],
         next: [0, () => step(1, selected())], previous: [0, () => step(-1, selected())], player: [2, (n, view) => !!cards[digits(n) - 1] && when(viewAt(view), (v) => show(cards[digits(n) - 1].n, v))],
         close: [1, (view) => when(otherAt(view), close)], main: [1, (view) => when(otherAt(view), swap)], select: [1, (view) => when(viewAt(view), choose)],
@@ -848,7 +843,7 @@
         if (state.clean || state.messages === 'none' || front.BHasClass('MwWarning') && !warnings()) front.RemoveClass('MwTelling');
         const n = pictures(), before = fps(), old = drawn;
         drawn = n;
-        if (elsewhere || n <= Math.max(most, old) || !warnings()) return;
+        if (n <= Math.max(most, old) || !warnings()) return;
         most = n;
         tell('The game now draws ' + n + ' pictures instead of ' + old + ', so the frame rate drops.', true);
         const mine = told;
@@ -867,7 +862,6 @@
 
     // ---- place and size -----------------------------------------------------------------------------------------------------------
     const screen = () => ({ w: hud.actuallayoutwidth / hud.actualuiscale_x, h: hud.actuallayoutheight / hud.actualuiscale_y });     // not #MwRoot: it can be hidden
-    const above = () => elsewhere && !state.clean ? 30 : 0;                     // Multiwatch Live: the picture of another game covers ours, so name and buttons are above it
     const edgeOf = (v) => 2 * sees(v, 'border');
     // A place is the corner, border included, and the width of the picture. It is kept under the window's number among the open ones, so that the next time
     // finds the windows 1 to n where they were left, whichever has been closed.
@@ -878,14 +872,14 @@
     function keep(n, { x, y, w }) { if (n === 1) Object.assign(state, { x, y, width: w }); else chosen.places['window_' + n] = [x, y, w].join(' '); }
     function inside({ x, y, w }, v) {           // the same place, or the nearest one on this screen
         const s = screen(), edge = edgeOf(v);
-        w = Math.round(clamp(w, MIN, Math.min(MAX, s.w - edge, (s.h - edge - above()) / RATIO)));
-        return { w, x: Math.round(clamp(x, 0, s.w - w - edge)), y: Math.round(clamp(y, 0, s.h - Math.round(w * RATIO) - edge - above())) };
+        w = Math.round(clamp(w, MIN, Math.min(MAX, s.w - edge, (s.h - edge) / RATIO)));
+        return { w, x: Math.round(clamp(x, 0, s.w - w - edge)), y: Math.round(clamp(y, 0, s.h - Math.round(w * RATIO) - edge)) };
     }
     const spot = (v) => inside(kept(number(v)) || gap(v), v);                   // where window v is; a smaller screen changes nothing about what is kept
     function gap(v) {                           // a place for a new window: at the edges, where it covers no other window
-        const s = screen(), w = NEW, edge = edgeOf(v), width = w + edge, height = w * RATIO + edge + above(), space = 22;
+        const s = screen(), w = NEW, edge = edgeOf(v), width = w + edge, height = w * RATIO + edge, space = 22;
         const others = opened.filter((o) => o !== v && kept(number(o))).map((o) => Object.assign(spot(o), { edge: edgeOf(o) }));
-        const free = (x, y) => others.every((o) => x + width <= o.x || o.x + o.w + o.edge <= x || y + height <= o.y || o.y + o.w * RATIO + o.edge + above() <= y);
+        const free = (x, y) => others.every((o) => x + width <= o.x || o.x + o.w + o.edge <= x || y + height <= o.y || o.y + o.w * RATIO + o.edge <= y);
         for (const x of [space, s.w - width - space, 2 * space + width, s.w - 2 * (width + space)])
             for (let y = TOP; y + height <= s.h - BOTTOM; y += height + 8) if (free(x, y)) return { x, y, w };
         return { x: space * number(v), y: TOP + space * number(v), w };
@@ -895,7 +889,7 @@
         if (!(s.w > 0 && s.h > 0)) return;                                      // no layout yet
         if (at || !kept(number(v))) keep(number(v), at ? inside(at, v) : spot(v));
         const { x, y, w } = spot(v), h = Math.round(w * RATIO);
-        lay(v, { x, y, width: w + edge, height: h + edge + above(), h, scale: w / CANVAS, sheet: [CANVAS, CANVAS * RATIO], top: 0, map: 0 });
+        lay(v, { x, y, width: w + edge, height: h + edge, h, scale: w / CANVAS, sheet: [CANVAS, CANVAS * RATIO], top: 0, map: 0 });
     }
     function lay(v, at) {                       // h: height of the picture; scale and sheet: of the small HUD; top, map: how much of the view the game's top bar and map cover
         const now = JSON.stringify(at);
@@ -925,7 +919,7 @@
         }, 0);
     }
     function placeInside({ at: { x, width, top, right, low = 0 }, inside, tools }) {            // name and buttons: below the game's portraits, or beside them in the corners of the screen
-        const from = above() ? 0 : 8;
+        const from = 8;
         inside.style.marginTop = from + (x < 1 || right ? low : top) + 'px';
         tools.style.marginTop = from + (right ? low + 68 : x + width < screen().w - 1 ? top : top ? 24 : 0) + 'px';       // below the name, or the game's number of spectators
     }
@@ -1077,7 +1071,7 @@
     function resizeWindow(sx, sy) {             // by the corner on that side; the opposite corner stays
         return (v, s, dx, dy) => {
             const all = screen(), edge = edgeOf(v);
-            const roomX = sx > 0 ? all.w - s.x - edge : s.x + s.w, roomY = sy > 0 ? all.h - s.y - edge - above() : s.y + s.w * RATIO;
+            const roomX = sx > 0 ? all.w - s.x - edge : s.x + s.w, roomY = sy > 0 ? all.h - s.y - edge : s.y + s.w * RATIO;
             const w = clamp(s.w + Math.max(sx * dx, sy * dy / RATIO), MIN, Math.min(MAX, roomX, roomY / RATIO));
             place(v, { x: sx > 0 ? s.x : s.x + s.w - w, y: sy > 0 ? s.y : s.y + (s.w - w) * RATIO, w });
         };
@@ -1131,7 +1125,6 @@
             if (there) face(who, c); else label(who, '', String(n));
         }
         if (!mine) label(entry(shelf, 'MwWord', 0, 'Whoever is there', () => decideSource(own, 0)), '', 'Any player');
-        if (elsewhere && (mine ? v.k : own)) return () => marks.forEach((mark) => mark());      // the picture of another game has no free camera
         if (mine) lens(entry(shelf, 'MwButton', 'free', keyed('Free camera', 'camera'), () => { if (freeOf(v) !== 2 || !spotOf(v)) toggleFree(v); }));
         for (const c of chosen.cameras) label(entry(shelf, 'MwChip', 'c' + c.number, c.name, () => mine ? toCamera(c.number, v) : decideSource(own, 0, c.number)), '', String(c.number));
         if (mine) {
@@ -1144,7 +1137,7 @@
     }
     function layouts(r) {                       // how many views, where, and "keep it", as a row in the strip and on the page of the scenes; gives back what brings it up to date
         const about = { windows: 'Small windows', equal: 'Split screen, equal parts', main: 'Split screen, main view larger' };
-        const drawn = (elsewhere ? ['windows'] : LAYOUTS).map((how) => {
+        const drawn = LAYOUTS.map((how) => {
             const [picture, draw] = sketch(r, 64, 36, () => setLayout(how));
             tip(picture, about[how]);
             return () => {
@@ -1382,30 +1375,28 @@
     columns(scenes, 2).forEach((half, side) => {
         for (let i = side; i < views.length; i += 2) {
             const r = row(half, String(i + 1)), what = word(r, 'MwWord', '', () => openStrip('source', inUse()[i], what, i));
-            const ear = !elsewhere && button(r, '', 'icons/icon_sound_on.vsvg', 'Sound of this view', () => setSound(i));
+            const ear = button(r, '', 'icons/icon_sound_on.vsvg', 'Sound of this view', () => setSound(i));
             controls.push(() => {
                 r.visible = !!options.scene() && i < inUse().length;
                 if (!r.visible || page !== scenes) return;
                 put(what.GetChild(0), sourceName(i));
-                if (ear) ear.SetHasClass('MwOn', state.sound === i);
+                ear.SetHasClass('MwOn', state.sound === i);
             });
         }
     });
-    if (!elsewhere) {
-        const always = word(row(scenes), 'MwWord', 'Sound: always the active view', () => setSound(-1));
-        controls.push(() => always.SetHasClass('MwOn', state.sound < 0));
-    }
+    const always = word(row(scenes), 'MwWord', 'Sound: always the active view', () => setSound(-1));
+    controls.push(() => always.SetHasClass('MwOn', state.sound < 0));
 
     // Overlay: the look of all scenes, of the one in use or of a single view.
     function scoped() {                         // the chosen scope, as far as it is there now
         if (typeof scope === 'number' && scope < inUse().length) return scope;
         return scope !== 'all' && options.scene() ? 'scene' : 'all';
     }
-    function works(name) {                      // whether it changes anything for the scope. The main view beside windows is the game's own picture, the views of Multiwatch Live are pictures of other games
+    function works(name) {                      // whether it changes anything for the scope. The main view beside windows is the game's own picture
         const at = scoped();
         if (options.whole(name)) return typeof at !== 'number';
         if (at === 0) return state.split ? name !== 'shadow' : name === 'name_above';
-        return !elsewhere || ['name', 'team', 'border', 'border_color', 'shadow'].includes(name) || typeof at !== 'number' && name === 'name_above';
+        return true;
     }
     function marked(panel, name) {              // there only where it works, with a mark where the scope has a value of its own
         controls.push(() => {

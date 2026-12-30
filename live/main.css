@@ -1,6 +1,0 @@
-
-/* Multiwatch Live: the pictures come from other games and bring their own HUD, see live/main.js */
-.MwElsewhere #MwHud, .MwElsewhere #MwMonitor, .MwElsewhere #MwSight, .MwElsewhere #MwOpenSplit, .MwElsewhere #MwSplitButton { visibility: collapse; }
-.MwElsewhere #MwView { background-color: #10130d; }
-#MwWaiting { align: center center; font-family: VALVEPulp, Noto Sans, sans-serif; font-size: 20px; color: #ffefd7; opacity: 0; }
-#MwWaiting.MwLate { opacity: 0.6; }

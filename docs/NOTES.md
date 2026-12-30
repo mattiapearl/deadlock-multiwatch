@@ -14,9 +14,7 @@ How the extra views work, what was found out about the game, and what was tested
 | `ui/options.js` | the choices, scenes, looks and cameras without any panels: check, change, reset, the saved line; the parts of the split screen (`mwTiles`). The tests run it outside the game |
 | `build.py`, `tools/` | put the views into the game's own HUD layout, make the VPK and the console commands. `CHOICES` in `build.py` holds default and possible values of every choice, for `settings.json` and for the options panel |
 | `dock/dock.py`, `dock/dock.html`, `dock/art.py` | the page for a second screen, OBS or a Stream Deck: a small web server beside the game, its page, and the pictures and typefaces for it, read from the installed game |
-| `dock/games.py`, `dock/games.html`, `dock/seat.py` | without the mod: one page that tells several normal games whom to watch, and the helper on each of their computers that presses the keys. See [Live matches](#live-matches) |
 | `Multiwatch Lobby.bat` | custom matches on Valve's servers: `play.py lobby`, only `client.dll` changed, with VAC, folder `game-lobby`. See [Live matches](#live-matches) |
-| `Multiwatch Live.bat`, `Multiwatch Seat.bat`, `live/` | live matches on servers with VAC: normal games, whose pictures Windows puts into the main one. See [Multiwatch Live](#multiwatch-live) |
 | `install.py` | the same patches inside a complete separate copy of the game |
 | `tests/` | offline tests (Python), tests of the C code (`native_test.c`), `panorama.js`, a stand-in for the game's UI on which the tests run the real `ui/multiwatch.js` in Node.js, and `fake_game.py`, a stand-in for the game's side of the dock |
 
@@ -247,8 +245,6 @@ own: it reads and writes the same settings as the normal game, and nothing old c
   one large and two small 110, six 58 to 79. No kick. Four faults showed only there and are corrected: the ping over the name, the sign for muted sound over the name, a saved
   camera that stayed with the player now and then, and the next point. Bad lines ("Cannot process snapshot tick", ping up to 1500) came from Wi-Fi: the way to the router alone took 2 to 152 ms.
   A lobby without a person on a team cannot start ("There are no players in this match"), and who leaves a running match cannot come back into another seat.
-  In a [separate test with Multiwatch in the first spectator slot](../tests/panorama_probe/README.md#valve-hosted-spectator-test), the custom lobby accepted the
-  spectator and a human player. At match start the client reported the same disconnect immediately after the server challenge. The game stayed open.
 - **What colours the whole picture.** The game's `CCitadelGameStatePostProcessingController` fades six effects in and out (`postprocessing/gamestate/`: killed, black, doorman_hotel_victim,
   blinded, drifter_darkness_caster, match_intro), and they lie over every picture of a frame. So all views turned grey when the player in the main view died. While other views are open,
   `mw_frame` empties the first five lists of events (`game_effects`), which means that the main view stays in colour then too; with the main view alone everything is as the game has it.
@@ -258,20 +254,8 @@ own: it reads and writes the same settings as the normal game, and nothing old c
   More models or other values do not change that (looked at twice, independently, on 29 December 2026): a spectator gets all twelve players from the server anyway,
   with their models loaded (`citadel_use_pvs_for_players` is false). What is missing is a second camera with its own picture of the world, and only `client.dll`
   makes one. So neither a `.vpk` nor `gameinfo.gi` can add a view. A `.vpk` can bring the whole interface, choose the seat and change the player.
-- **So one normal game per view.** Their observer commands are no cheats: `citadel_spectate_topbar_player 1` to `12` (the portraits from left to right),
-  `spec_next`, `spec_prev`, `spec_mode`. With VAC on, the console ports (VConsole, `-netconport`) and `-concommandpipe` stay closed, Valve only opens them with
-  `-insecure`. A key list loaded with `+exec` and key presses from another program, as a Stream Deck sends them, do work. The game ignores window messages
-  while another window is in front, and needs about 0.7 seconds after it has come to the front.
-- **`dock/seat.py`** runs beside such a game. It writes the key list (`citadel/cfg/multiwatch_observer.cfg`; its only change to the installation) and presses one key
-  per order, only when the window in front belongs to `deadlock.exe`. The keys type no characters and are free in the game. Every connection starts with a
-  fresh number; the order comes back with an HMAC of number and order, so nobody can repeat an overheard order. Its key is made slowly from the common password
-  (PBKDF2), against guessing at home. After a wrong password nothing from that computer counts for a second, and all of one order has three seconds. Without a password
-  it listens on the own computer only. It knows 15 orders and `hello`; nothing it receives ever becomes a command or a path. Known limits: somebody who can change
-  the traffic on the way could send an order to another of the games or fake an answer (the seal does not name the computer, answers have none), and a window
-  that comes to the front within the 50 ms of a press gets the rest of that key.
-- **`dock/games.py`** asks every seat once a second and has the same web rules as `dock.py`. The page's buttons send POST: for a plain GET a browser does not say
-  where it comes from, and then the cookie of a tablet does not count for orders. The green number is the last order from this page. The game does
-  not report whom it really shows.
+- **Earlier routes**, all replaced by the changed `client.dll` in the spectator slot: one normal game per view, put together by Windows or in OBS and steered
+  over the network, and a test of the panel's camera alone (`tests/panorama_probe`). Commit `b2a9857` still has them with their descriptions.
 - **A server of our own** (`-dedicated -insecure`): it refuses guests without a lobby (`NETWORK_DISCONNECT_REJECT_NOLOBBY`) unless `-allow_no_lobby_connect` is set.
   Tried on 27 December 2026 (version 6965, untouched server files, `sv_lan 1`, twelve bots) with this copy and with a normal game, each in a spectator slot: no delay,
   windows, split screen, buttons, options and free camera work. Before a seat is chosen there are no extra views.
@@ -296,40 +280,6 @@ own: it reads and writes the same settings as the normal game, and nothing old c
   goes to its owner and to whoever has the owner in the main view, to everybody else only with that setting.
 - Without `-novconsole` a game or server started with `-insecure` opens TCP port 29000 (VConsole) on every network interface, without a password.
 - Bots of a local match stand still until `citadel_solo_bot_match 1` is given again after the map has loaded (`mw_bots`).
-
-### Multiwatch Live
-
-Normal games, with Valve's own program files, with VAC and without `-insecure`. Only `citadel/addons/pak01_dir.vpk` is ours. The extra views are pictures of other
-games, which Windows puts on top.
-
-- **Parts.** `live/live.py` runs on the main PC, `live/second.py` on every other one. Both use `game.py` (own folder `<folder>-main` or `<folder>-seat`, start),
-  `link.py` (between game and program), `wire.py` (between the PCs), `browser.py` with `page/` (sending and receiving the picture) and `picture.py` (windows).
-  In the game `main.js` or `seat.js` stands behind `ui/multiwatch.js` and does what `multiwatch.c` does in the changed client. `build.py` leaves everything out
-  that only the changed client can do (`windows_only`).
-- **From the game to the program.** The game runs with `-condebug`, and our script prints `[mwl] {...}`: the frames, the players and what lies on top, after every
-  change and once a second. A line counts only if it begins like that, so nobody can fake one in the chat. Player and hero names leave the game only as hashes.
-- **From the program to the game.** The script of a seat runs `exec multiwatch_order` ten times a second, and the program replaces that file
-  (`citadel_spectate_topbar_player` and a number). This also works while another window is in front, and takes 0.1 to 0.2 seconds. The seat presses the game's own
-  **Spectate** button when it is there.
-- **The picture.** Edge or Chrome, as a window of its own with an empty profile, captures the window of the game (`getDisplayMedia`, chosen by title and then checked
-  against the window's handle) and sends it with WebRTC (H264, 60 per second, 40 Mbit/s at most, only inside the network) to one page on the main PC. DWM thumbnails of
-  parts of that page lie over the frames, in windows that let the mouse through. Both pages open before the game, because they take the focus.
-- **A picture shows only if** the other game is in the same match (hashes of heroes and names), shows the wanted player since 0.25 seconds, sent a report within 3
-  seconds and a new picture within one second, and if no other window and no menu lies over the frame.
-- **Between the PCs.** The main PC listens on port 29170, the others connect. Every message in both directions carries an HMAC-SHA256 made with the code (60 bits),
-  a fresh number and a counter. Messages are not encrypted: in the network one can see the numbers of the chosen portraits and the hashes. Pictures are encrypted.
-- **Measured** on 29 December 2026 on one PC (RTX 5070) with two games and two servers of our own: 0.056 seconds from window to window (95 % below 0.066), 57
-  pictures per second at 1752×1080; the right picture 0.46 to 0.59 seconds after choosing another player; the main game at 118 to 120 frames per second. Cable
-  pulled: picture gone after 1.1 seconds, back 0.1 to 0.7 seconds after the connection. Other game frozen: gone within 3 seconds, back after 0.6.
-- **VAC.** Before the test all 110 program files of both folders were the same as Valve's. A game with this interface played four minutes on a Valve server (private lobby of
-  our own, one player and bots): no kick, 119 frames per second. Not tested: a spectator slot in a match there, two PCs, more than one seat with real games, OBS.
-- **Two games on one PC.** Deadlock's lock (`citadel_singleton_mutex`) counts per Windows session, and `-allowmultiple` works only with `-insecure`, so for tests the second game
-  ran like that on another server of our own. Not tried: a second Windows session ("child session"). It would need a second Windows user, because Steam runs once per user, and
-  a second Steam account. TcNo Account Switcher closes Steam and signs in with another account, so there is never more than one.
-- One Steam account can have one connection to a server. That is why one account cannot watch the same match twice.
-- Windows cannot put a picture over a game in exclusive full screen, so `game.py` turns that off in the copy of the settings.
-- `live.json` keeps address and code, `citadel/cfg/multiwatch_window.txt` the choices of the last session, as in the other version.
-- Tests: `tests/test_live.py`, without the game.
 
 ## Performance
 

@@ -145,27 +145,13 @@ def gameinfo(text, game, folder):
     return text[:block.start(1)] + ''.join(f'\n\t\t\t{x}' for x in lines) + '\n\t\t' + text[block.end(1):]
 
 
-def in_use(folder):
-    """does a game run from this folder, in whichever Windows session?"""
-    try:
-        open(folder / 'bin/win64/deadlock.exe', 'r+b').close()
-    except FileNotFoundError:
-        pass
-    except PermissionError:
-        return True
-    return False
-
-
-def update(game, folder, settings, live=None, changed=tuple(PATCHED)):
-    """live: 'main' or 'seat' for a game of Multiwatch Live, which keeps Valve's own program files; see live/live.py
-    changed: the program files that are changed; the others of PATCHED are only looked at, whether the mod fits this version"""
+def update(game, folder, settings, changed=tuple(PATCHED)):
+    """changed: the program files that are changed; the others of PATCHED are only looked at, whether the mod fits this version"""
     files = programs(game)
-    own = [settings_file, *(here / n for n in ('play.py', 'patcher.py', 'build.py', 'native/multiwatch.obj')), *sorted((here / 'ui').iterdir()), *(sorted((here / 'live').glob(live + '.*')) if live else ()), *sorted((here / 'tools').glob('*.py'))]
+    own = [settings_file, *(here / n for n in ('play.py', 'patcher.py', 'build.py', 'native/multiwatch.obj')), *sorted((here / 'ui').iterdir()), *sorted((here / 'tools').glob('*.py'))]
     mark = hashlib.sha1(json.dumps([str(game), str(folder), [(f, *state(game / f)) for f in [*files, 'citadel/gameinfo.gi', 'citadel/pak01_dir.vpk']]]).encode())
     for f in own:
         mark.update(f.read_bytes())
-    kept = (folder / WINDOWS).read_text(encoding='utf-8') if live == 'main' and (folder / WINDOWS).is_file() else ''
-    mark.update(kept.encode())
     mark, stamp, normal = mark.hexdigest(), folder / 'multiwatch.json', game.resolve()
     if folder.is_relative_to(normal) or normal.is_relative_to(folder):
         raise Problem(f'The second game folder must not be inside the normal one ({game}). Choose another place in settings.json ("folder").')
@@ -178,7 +164,7 @@ def update(game, folder, settings, live=None, changed=tuple(PATCHED)):
     last = note(folder)
     if last.get('mark') == mark and all((folder / f).is_file() and [*state(folder / f)] == s for f, s in last['files'].items()):
         return
-    if in_use(folder) if live else running('deadlock.exe'):
+    if running('deadlock.exe'):
         raise Problem(RUNNING)
     print(f'Preparing the second game folder {folder} (first start, game update or changed settings). This can take a minute ...', flush=True)
     # everything that can fail comes before the first change
@@ -187,7 +173,7 @@ def update(game, folder, settings, live=None, changed=tuple(PATCHED)):
     except ValueError as e:
         raise Problem(f'settings.json: {e}. README.md lists what is possible.')
     new = {}
-    for name, patch in ({} if live else PATCHED).items():
+    for name, patch in PATCHED.items():
         try:
             data = patch((game / name).read_bytes())
         except patcher.PatchError as e:
@@ -197,7 +183,7 @@ def update(game, folder, settings, live=None, changed=tuple(PATCHED)):
     new['citadel/gameinfo.gi'] = gameinfo((game / 'citadel/gameinfo.gi').read_text(encoding='utf-8', errors='surrogateescape'), game, folder).encode('utf-8', 'surrogateescape')
     with tempfile.TemporaryDirectory() as out:
         try:
-            vpk, cfg = build.build(game, settings_file, Path(out), live, kept)
+            vpk, cfg = build.build(game, settings_file, Path(out))
         except ValueError as e:
             raise Problem(f'This version of Deadlock does not fit the mod yet, so nothing was changed ({e}).')
         new['citadel/addons/pak01_dir.vpk'], new['citadel/cfg/multiwatch.cfg'] = vpk.read_bytes(), cfg.read_bytes()
@@ -328,7 +314,7 @@ def main(args):
             folder = second_folder(settings, None)
         if running('deadlock.exe'):
             raise Problem(RUNNING)
-        folders = [f for f in (folder, *(folder.with_name(f'{folder.name}-{kind}') for kind in ('lobby', 'main', 'seat'))) if note(f)]        # the last two: Multiwatch Live
+        folders = [f for f in (folder, folder.with_name(folder.name + '-lobby')) if note(f)]
         if not folders:
             raise Problem(f'There is no second game folder in {folder}.')
         for folder in folders:

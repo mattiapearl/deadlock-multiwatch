@@ -1133,39 +1133,6 @@ def test_live_windows_only_replace_automatic_duplicates(ui):
     assert out == [[2, 2, 2], [2, 3, 4], [7, 3, 4]]
 
 
-def test_observer_library_follows_the_live_hud_and_dock(ui, tmp_path):
-    """Run the actual controls and pass their panel attributes to a separate host linked to the observer DLL."""
-    folder = ROOT / 'observer'
-    built = subprocess.run(['cmd', '/c', str(folder / 'build.bat'), str(tmp_path)], capture_output=True, text=True)
-    if built.returncode == 2 and 'Install the Visual Studio' in built.stdout:
-        pytest.skip('no Visual Studio')
-    assert built.returncode == 0, built.stdout + built.stderr
-    script = (folder / 'panorama.js').read_text(encoding='utf-8') + '\n' + (ROOT / 'tests/observer_ui.js').read_text(encoding='utf-8')
-    [snapshots] = ui(script, before="hud.RemoveClass('replay_playback');")
-
-    def run(name):
-        layout = snapshots[name]
-        args = [layout[key] for key in ('visible', 'pane', 'sound', 'show_hud')]
-        args += [panel[key] for panel in layout['slots'] for key in ('wanted', 'free', 'part')]
-        result = subprocess.run([tmp_path / 'observer_check.exe', *map(str, args)], capture_output=True, text=True)
-        assert result.returncode == 0, result.stderr
-        # status, panel mask, listener, followed by (panel, camera player, HUD player, free mode, part) per draw
-        return [tuple(map(int, line.split())) for line in result.stdout.splitlines()]
-
-    tile = 80 * 256 + 120
-    assert run('pip') == [(0, 3, 0), (0, 1, 1, 0, 0), (1, 7, 7, 0, 0)]
-    six = [(k, k+1, k+1, 0, tile) for k in range(6)]
-    assert run('six') == [(0, 63, 0), *six]
-    assert run('menu') == [(1, 0, 0)]
-    six[2] = (2, 9, 9, 0, tile)
-    assert run('changed') == [(0, 63, 2), *six]
-    six[2] = (2, 0, 0, 2, tile)
-    assert run('free') == [(0, 63, 2), *six]
-    assert run('gap') == [(0, 61, 3), (0, 1, 0, 0, 30840), (2, 9, 0, 0, 30840),
-                          (3, 4, 0, 0, tile), (4, 5, 0, 0, tile), (5, 6, 0, 0, tile)]
-    assert run('closed') == [(1, 0, 0)]
-
-
 def test_nobody_is_twice_on_a_split_screen(ui):
     """not after windows of which one showed the main view's player, not when the free camera ends at somebody who has a view, not when players come back"""
     out = ui("""key('n'); root.attributes.mw_main = 3; wait(0.3); out.push(players()); key('l'); out.push(players());
@@ -1897,7 +1864,7 @@ def small(tmp_path, monkeypatch):
         (game / name).write_text(name)
     (game / 'citadel/gameinfo.gi').write_text(GAMEINFO)
 
-    def fake_build(game, settings, out, live=None, kept=''):
+    def fake_build(game, settings, out):
         out.mkdir(parents=True, exist_ok=True)
         (out / 'x.vpk').write_text('ui')
         (out / 'x.cfg').write_text('commands')
@@ -2043,22 +2010,21 @@ def test_remove(small, monkeypatch):
     assert not folder.exists() and sorted(f.name for f in folder.parent.iterdir()) == ['normal', 's.json'] and (game / 'bin/win64/deadlock.exe').exists()
 
 
-def test_remove_also_deletes_the_folders_of_live_matches(small, monkeypatch, capsys):
+def test_remove_also_deletes_the_folder_for_lobbies(small, monkeypatch, capsys):
     game, folder, update = small
     monkeypatch.setattr(play, 'settings_file', folder.parent / 's.json')
     play.settings_file.write_text(json.dumps({'folder': str(folder)}))
     monkeypatch.setattr(play, 'find_game', lambda settings: game)
-    main, seat = (folder.with_name(f'{folder.name}-{kind}') for kind in ('main', 'seat'))
-    for live in main, seat:
-        (live / 'citadel').mkdir(parents=True)
-        (live / 'multiwatch.json').write_text('{"made by": "Multiwatch"}')
-    (seat / 'holiday.jpg').write_text('x')
+    lobby = folder.with_name(folder.name + '-lobby')
+    (lobby / 'citadel').mkdir(parents=True)
+    (lobby / 'multiwatch.json').write_text('{"made by": "Multiwatch"}')
+    (lobby / 'holiday.jpg').write_text('x')
     with pytest.raises(play.Problem, match='Nothing was deleted'):
         play.main(['remove'])
-    assert main.exists() and seat.exists()
-    (seat / 'holiday.jpg').unlink()
+    assert lobby.exists()
+    (lobby / 'holiday.jpg').unlink()
     play.main(['remove'])
-    assert not main.exists() and not seat.exists() and (game / 'bin/win64/deadlock.exe').exists()
+    assert not lobby.exists() and (game / 'bin/win64/deadlock.exe').exists()
 
 
 @pytest.mark.parametrize('note', [None, '', '{}', '[]', '{"mark": "x"}'])
