@@ -89,7 +89,7 @@ Type these in a terminal in the folder of the mod (in the Explorer: click the ad
 | `"Multiwatch Match.bat"` | opens a live match on this PC and the observer's game with every view: [your own server](#your-own-server-without-vac) |
 
 **A new version of the mod:** extract the new ZIP over the old folder. What you have chosen in the game stays; `settings.json` is replaced. With git
-it is `git clone https://github.com/mattiapearl/deadlock-multiwatch.git` once, and `git pull` for each new version.
+it is `git clone https://github.com/DeadlockNightShift/ns-multiview-pip-546801.git` once, and `git pull` for each new version.
 
 **Your normal Deadlock is only read, never changed.** The changed files are in a second, small game folder of about 650 MB: `game` in the folder of
 the mod, or `deadlock-multiwatch` on Deadlock's drive if the mod is on another one. Everything else is read from your normal installation. After a
