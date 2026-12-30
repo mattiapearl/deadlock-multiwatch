@@ -5,7 +5,8 @@
    has no view of its own: in split screen it lies on the main picture. This code
      - points the camera of every window at the window's player (mw_camera),
      - makes the HUD copies inside a window show that player instead of the player in the main view (mw_tick, mw_event, bind),
-     - puts the main picture into its part of the screen in split screen (mw_viewport, mw_widen, mw_matrices),
+     - puts the main picture into its part of the screen in split screen (mw_viewport, mw_widen, mw_matrices)
+       and lets it leave out only what is hidden there (mw_lookup),
      - tells the script who can be shown, how long a frame takes, and about the mouse pointer and Ctrl, through attributes on MwRoot, on
        the windows and on the top-bar cards (publish),
      - passes console requests on to the script (request),
@@ -13,7 +14,7 @@
    The script decides who is shown: attribute mw_want on a window = player number (as in spec_player), 0 = nobody.
    mw_part on a window and mw_pane on MwRoot = part of the screen it fills in split screen (width * 256 + height, in 1/240 of the screen),
    0 = a window of its own, or the main picture on the whole screen.
-   It is for watching (replays, spectator slots). While this game's own player is on a playing team everything here stays off.
+   It is for watching: everything here stays off unless this game's own player has a spectator's seat, which shows the whole match anyway.
    No C runtime, no static pointers: every address below is filled in by patcher.py. */
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned long long u64;
 unsigned long __readgsdword(unsigned long);
@@ -26,6 +27,7 @@ long _InterlockedExchange(volatile long *, long);
 /* in the game (addresses resolved by patcher.py) */
 extern u8 *game_entities, *game_spec_track, *game_r_farz, *game_ui, *game_r_citadel_upscaling, *game_citadel_camera_hero_fov, *game_sensitivity, *game_m_yaw, *game_zoom_sensitivity_ratio, *game_mouse_inverty,
           *game_citadel_camera_pitch_inverted, *game_citadel_observer_roaming_speed;
+extern u8  game_effects[];                          /* what colours the whole picture: from +18h on 6 x 28h, each with +8 number of events that fade it in and out */
 extern u8 *game_entity_by_index(u8 *entities, int index);
 extern u8 *game_controller(int slot);               /* player number - 1 -> player controller, 0 when there is no such player */
 extern int game_entry(void *module, u32 reason, void *reserved);
@@ -43,6 +45,7 @@ extern u8 *game_viewed_pawn(u8 flag);
 extern void game_viewport(int screen, int *x, int *y, int *width, int *height, int *a, int *b);      /* where on the screen the main picture goes */
 extern float game_widen(float fov, float ratio);    /* field of view of a 4:3 picture -> of one with another shape; ratio = its shape / (4:3) */
 extern void game_matrices(void *engine, void *view, float *to_view, float *to_projection, float *to_screen, float *to_pixels);   /* of the main picture */
+extern void game_lookup(void *values, u32 name, float *size);       /* gives the graphics card a value for its programs: see mw_lookup */
 extern u8 *game_local_controller(int screen);
 extern void game_listener(void *client, float *ears, int screen);       /* where the sound is heard from: place, angles, a unit's number, flags */
 extern const float *game_view_origin(int screen), *game_view_angles(int screen);        /* of the main view */
@@ -55,9 +58,6 @@ extern int (*imp_WriteFile)(void *, const void *, u32, u32 *, void *);
 extern int (*imp_CloseHandle)(void *);
 extern u32 (*imp_GetModuleFileNameW)(void *, u16 *, u32);
 extern double (*imp_Plat_FloatTime)(void);              /* seconds */
-extern const u16 *(*imp_GetCommandLineW)(void);
-extern int (*imp_MessageBoxW)(void *, const u16 *, const u16 *, u32);
-extern int (*imp_TerminateProcess)(void *, u32);
 extern void *(*imp_GetModuleHandleA)(const char *);
 extern void *(*imp_GetProcAddress)(void *, const char *);
 
@@ -69,7 +69,7 @@ u8 *mw_override_pawn = 0; u32 mw_override_thread = 0;
 static u8 *root;                                    /* the UI panel around all windows this frame, or 0 */
 static u32 frame;
 static u32 drawn;                                   /* counts the main pictures */
-static u8 blocked = 1;                              /* 1 = this game's own player is on a playing team: show nothing */
+static u8 blocked = 1;                              /* 1 = this game's own player is no spectator: show nothing */
 
 typedef struct { int places, unused; u64 seen[64]; } visibility;      /* one bit for every place on the map */
 typedef struct {
@@ -350,6 +350,7 @@ static u32 pane;                                    /* attribute mw_pane: width 
 typedef struct { int x, scaled_y, y, scaled_width, width, scaled_height, height, other[22]; float fov; int more[14]; float aspect; } picture;
 static picture *main_picture;
 static float screen_shape;                         /* of the whole screen, also in split screen */
+static float larger = 1;                           /* the main picture is drawn this much larger than the game thinks (mw_widen) */
 void mw_viewport(int screen, int *x, int *y, int *width, int *height, int *a, int *b)
 {
     game_viewport(screen, x, y, width, height, a, b);
@@ -367,9 +368,10 @@ float mw_widen(float fov, float ratio)
         if (fabs(ratio - shape * 0.75f) < 0.001f) whole = screen_shape * 0.75f;                 /* no r_aspectratio: the game went by the size it got, which is that of the part */
         p->aspect = shape;
         ratio = widening(pane);
-        if (game_r_citadel_upscaling && *(int *)(game_r_citadel_upscaling + 0x58) == 1) {       /* FSR 1 would stretch the picture over the whole width */
+        if (game_r_citadel_upscaling && *(int *)(game_r_citadel_upscaling + 0x58) == 1 && p->scaled_width > 0) {       /* FSR 1 would stretch the picture over the whole width */
+            larger = (float)p->width / p->scaled_width;
             p->scaled_width = p->width; p->scaled_height = p->height;
-        }
+        } else larger = 1;
     }
     return game_widen(fov, ratio);
 }
@@ -382,6 +384,15 @@ void mw_matrices(void *engine, void *view, float *to_view, float *to_projection,
         to_screen[i] = w * to_screen[i] + (w - 1) * to_screen[12 + i];
         to_screen[4 + i] = h * to_screen[4 + i] + (1 - h) * to_screen[12 + i];
     }
+}
+/* What stands behind something else the graphics card leaves out of the main picture. It finds that out in a small copy of the depth picture, and
+   that copy is always of the whole screen. The game gives it the size to look things up with; for a picture in a part of the screen it has to be
+   the size of that part, or the wrong place is looked up and floors and houses are missing. (The game does the same for its mat_viewportscale,
+   which mw_widen takes back for FSR 1.) */
+void mw_lookup(void *values, u32 name, float *size)
+{
+    if (pane) { size[0] = size[0] * larger * (pane >> 8) / 240; size[1] = size[1] * larger * (pane & 255) / 240; }
+    game_lookup(values, name, size);
 }
 
 /* ---- HUD copies: run their per-frame callbacks and game events as if the window's player were the one being watched */
@@ -679,7 +690,7 @@ static void open_dock(void)
 }
 static void talk(int is_new)                        /* is_new: the script has just started */
 {
-    static int told; const char *t; char order[48]; u32 n; int i;
+    static int told; const char *t; char order[256]; u32 n; int i;       /* the longest one is a name of a team with 24 letters, 4 bytes each */
     open_dock();
     if (!dock) return;
     dock->beat++;
@@ -712,36 +723,16 @@ static void talk(int is_new)                        /* is_new: the script has ju
     }
 }
 
-/* teams: 1 = spectator, 2 and 3 = the two playing teams */
-static u8 playing(void)
+/* teams: 0 = none yet, 1 = spectator, 2 and 3 = the two playing teams */
+static u8 spectating(void)
 {
     u8 *me = game_local_controller(0);
-    return me && (me[mw_offsets.team] == 2 || me[mw_offsets.team] == 3);
+    return me && me[mw_offsets.team] == 1;
 }
 
-/* ---- A game with changed files must stay off Valve's protected servers, and -insecure is what keeps it off them. So this is the DLL's entry
-   point, which runs before anything else in it: without -insecure it says so and ends the game. */
-static u8 insecure(void)                                    /* the line is split into words the way the game does it */
-{
-    const u16 *line = imp_GetCommandLineW(); const char *want = "-insecure"; int i;
-    for (;;) {
-        while (*line && *line <= ' ') line++;
-        if (!*line) return 0;
-        if (*line == '"') { while (*++line && *line != '"') ; if (*line) line++; continue; }
-        for (i = 0; want[i] && (line[i] | 32) == want[i]; i++) ;
-        if (!want[i] && line[i] <= ' ') return 1;
-        while (*line > ' ') line++;
-    }
-}
-
+/* ---- The DLL's entry point: only here to give the keyboard back when the game lets go of this code. */
 int mw_entry(void *module, u32 reason, void *reserved)
 {
-    if (reason == 1 && !insecure()) {
-        imp_MessageBoxW(0, L"This copy of Deadlock has changed files (the second view for spectators). It only runs with the start option -insecure, "
-                           L"which keeps it off protected servers. Start it with Multiwatch.bat.", L"Deadlock multiwatch", 0x50010);     /* in front of the game */
-        imp_TerminateProcess((void *)-1, 1);                /* -1: this process */
-        return 0;
-    }
     if (!reason && !reserved && filtering && imp_GetModuleHandleA("SDL3.dll")) {                /* this code goes, SDL stays */
         event_filter now = keep_back; void *its;
         if (sdl_get_filter && !sdl_get_filter(&now, &its)) now = 0;
@@ -753,8 +744,8 @@ int mw_entry(void *module, u32 reason, void *reserved)
 /* ---- once per frame, in place of the game's call to its HUD update */
 void mw_frame(u8 *hud)
 {
-    static u8 *was_root; int k, now = 0;
-    blocked = playing();
+    static u8 *was_root; int k, now = 0, open = 0;
+    blocked = !spectating();
     find_windows(hud);
     game_hud_update(hud);
     find_windows(hud);
@@ -775,6 +766,7 @@ void mw_frame(u8 *hud)
         w->free = blocked || !w->ui || !k ? 0 : ui_get(w->ui, s_free, 0);
         if (w->free > 1 && typing()) w->free = 1;
         if (w->free > 1) now = w->free;
+        if (k && (w->wanted || w->free)) open = 1;
         if (w->ui && !blocked) eyes(k);
         pawn = hero(w->wanted - 1);
         if (w->ui) { ui_set(w->ui, s_dead, pawn && pawn[mw_offsets.life_state] != 0); ui_set(w->ui, s_team, pawn ? pawn[mw_offsets.team] : 0); }
@@ -783,4 +775,6 @@ void mw_frame(u8 *hud)
     }
     steered = now;
     if (now) { sdl(); guard(); }
+    /* killed, black, in a hotel, blinded, in darkness: they are about the player in the main view, but would lie over the other views too. Not the 6th, the start of a match */
+    if (open) for (k = 0; k < 5; k++) *(int *)(game_effects + 0x20 + k * 0x28) = 0;
 }

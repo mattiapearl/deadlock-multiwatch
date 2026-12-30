@@ -257,12 +257,23 @@ def test_an_order_that_is_not_possible_is_answered_with_the_reason_the_game_give
 
 
 def test_bad_words_are_refused_and_nothing_is_written(dock, game):
-    for words in ('', '/', 'Setup/1', 'setup/1/2/3', 'setup//1', 'setup/1/', 'abcdefghijklmno', 'a%20b', 'a%00', 'a+b', 'a/../b', '..', 'close;quit', 'say"x"',
+    for words in ('', '/', 'Setup/1', 'camera/save/1/2/3', 'setup//1', 'setup/1/', 'abcdefghijklmno', 'a%20b', 'a%00', 'a+b', 'a/../b', '..', 'close;quit', 'say"x"',
                   'sétup'.encode().decode('latin-1'), 'setup/1\x0bquit', 'x' * 5000):
         answer = dock.raw(f'GET /do/{words} HTTP/1.1\r\nHost: 127.0.0.1:{dock.port}\r\n\r\n'.encode('latin-1'))
         assert ' 400 ' in answer.splitlines()[0], words
     assert dock.ask('/do')[0] == dock.ask('/dock.py')[0] == dock.ask('/../dock.py')[0] == dock.ask('/%2e%2e/dock.py')[0] == 404
     assert game.numbers[ORDERS] == 0 and game.order() == ''
+
+
+def test_a_name_may_be_longer_than_other_words(dock, game):
+    name, logo = 'テ' * 24, '04d72d183a735730'
+    assert [dock.ask(f'/do/{words}')[0] for words in (f'team/1/{name.encode().hex()}', f'logo/2/{logo}', 'team/2', 'teams/swap')] == [200] * 4
+    assert game.orders == [f'team 1 {name.encode().hex()}', f'logo 2 {logo}', 'team 2', 'teams swap']
+    for what in 'setupname', 'cameraname':                                      # of a scene and of a saved camera
+        assert dock.ask(f'/do/{what}/12/{name.encode().hex()}')[0] == 200 and game.orders.pop() == f'{what} 12 {name.encode().hex()}'
+    for words in 'team/1/' + 'ab' * 97, 'team/3/' + 'ab' * 20, 'team/1/' + 'AB' * 20, 'team/1/' + 'xy' * 20, 'name/1/' + 'ab' * 20, 'team/1/' + 'ab' * 20 + '/1':
+        assert dock.ask(f'/do/{words}')[0] == 400, words
+    assert len(game.orders) == 4
 
 
 def test_orders_are_refused_when_the_game_stands_still(dock, game):
@@ -288,7 +299,7 @@ def test_order_that_the_game_does_not_take_in_time_is_withdrawn(dock, game):
 
 def test_order_that_the_game_is_just_carrying_out_is_waited_for(dock, game):
     """to say that it failed would be wrong, and the next one must not get in between"""
-    game.slow = 2
+    game.slow = 3.2
     answers = []
     clients = [threading.Thread(target=lambda n=n: answers.append(dock.ask(f'/do/setup/{n}')[0])) for n in (2, 3)]
     for client in clients:
@@ -296,6 +307,13 @@ def test_order_that_the_game_is_just_carrying_out_is_waited_for(dock, game):
     for client in clients:
         client.join()
     assert answers == [200, 200] and sorted(game.orders) == ['setup 2', 'setup 3']
+
+
+def test_order_that_the_game_has_begun_is_never_called_a_failure(dock, game):
+    """nothing can take it back any more: it happens as soon as the game goes on"""
+    game.slow = 6
+    status, headers, text = dock.ask('/do/setup/2')
+    assert (status, json.loads(text)['error']) == (504, 'The game has not answered yet. It may still do this.')
 
 
 def test_orders_of_several_clients_arrive_one_at_a_time(dock, game):
@@ -454,14 +472,20 @@ def dock_with_art(game, shelf):
 
 def test_the_page_has_a_control_for_everything_in_the_overlay():
     page, plain = DOCK.with_name('dock.html').read_text('utf-8'), lambda name: name.replace('_', '')
-    window = {plain(name): rule for name, rule in build.CHOICES['window'].items()}
-    switches = re.findall(r'data-option="(\w+)" aria-pressed', page)
-    assert sorted(switches) == sorted([plain(name) for name in build.CHOICES['show']] + ['guide', 'hud', 'border', 'corners', 'shadow'])
-    for name in ('bar', 'inside', 'insidecorner', 'insidecontrols', 'buttons', 'box'):
-        assert sorted(re.findall(rf'data-option="{name}" data-value="(\w+)"', page)) == sorted(map(plain, window[name]['values'])), name
-    for name in ('border', 'corners', 'shadow', 'shadowstrength'):
-        assert f'data-range="{name}" min="{window[name]["min"]}" max="{window[name]["max"]}"' in page, name
-    assert set(re.findall(r'data-colors="(\w+)"', page)) == set(re.findall(r'data-pick="(\w+)"', page)) == {'bordercolor', 'shadowcolor'} < set(window)
+    look = {plain(name): rule for name, rule in build.SETUPS['look'].items()}
+    choices = {'box': look['box'], 'teamnames': build.CHOICES['teams']['names']}
+    switches = [name for name, rule in look.items() if type(rule['default']) is bool]
+    assert sorted(re.findall(r'data-option="(\w+)" aria-pressed', page)) == sorted([*switches, 'border', 'teamlogos', 'buttons', 'guide'])
+    assert set(look) == {*switches, 'border', 'bordercolor', 'box'}
+    for name, rule in choices.items():
+        assert sorted(re.findall(rf'data-option="{name}" data-value="(\w+)"', page)) == sorted(map(plain, rule['values'])), name
+    assert f'data-range="border" min="{look["border"]["min"]}" max="{look["border"]["max"]}"' in page
+    assert re.findall(r'data-colors="(\w+)"', page) == re.findall(r'data-pick="(\w+)"', page) == ['bordercolor']
+
+
+def test_the_page_says_which_version_of_the_game_this_is():
+    page = DOCK.with_name('dock.html').read_text('utf-8')
+    assert '<p id="version">Observer version</p>' in page and re.search(r'<p id="notice">Observer version of Deadlock\b.+</p>', page)
 
 
 def test_every_part_of_the_drawing_can_be_clicked():
@@ -476,7 +500,7 @@ def test_every_part_of_the_drawing_can_be_clicked():
             assert part == other or apart, f'{part} and {other} cover each other'
 
 
-@pytest.mark.parametrize('words', ['style/stream', 'set/items', 'set/insidecorner/outer', 'set/shadowstrength/50', 'set/bordercolor/ffefd740'])
+@pytest.mark.parametrize('words', ['style/stream', 'style/2/all', 'set/items', 'look/scene/items/off', 'look/2/bordercolor/ffefd740', 'source/1/c12', 'camera/update/3/1'])
 def test_an_option_reaches_the_game(dock, game, words):
     assert dock.ask('/do/' + words)[0] == 200 and game.orders == [words.replace('/', ' ')]
 
@@ -553,3 +577,56 @@ def test_a_picture_of_the_game_becomes_a_png():
     for broken in (file(pixels[:7]), file(pixels, struct.pack('<HHHB', 2, 1, 1, 2))):
         with pytest.raises(ValueError):
             art.picture(broken)
+
+
+# ---- the logos of teams
+
+def png(red, side=40, kind=6):
+    """a picture in one colour; kind 6: with transparency, 2: without"""
+    chunk = lambda name, data: struct.pack('>I', len(data)) + name + data + struct.pack('>I', zlib.crc32(name + data))
+    line = b'\0' + bytes([red, 0, 0, 255][:4 if kind == 6 else 3]) * side
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', side, side, 8, kind, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(line * side)) + chunk(b'IEND', b'')
+
+
+@pytest.fixture
+def dock_with_logos(game, tmp_path):
+    dock = Dock(game, '--logos', str(tmp_path / 'logos'))
+    dock.folder = tmp_path / 'logos'
+    yield dock
+    dock.end()
+
+
+def test_a_logo_from_the_page_is_put_into_the_folder(dock_with_logos):
+    dock, add = dock_with_logos, lambda name, picture: json.loads(dock.ask(f'/logos/{name.encode().hex()}', 'POST', picture, Origin=f'http://127.0.0.1:{dock_with_logos.port}')[2])
+    listed = lambda: json.loads(dock.ask('/logos/')[2])['logos']
+    assert listed() == [] and not dock.folder.exists()
+    assert add('Räts', png(1)) == add('../../Räts', png(2)) == add('Räts', png(3)) == add('the first one again', png(1)) == {'ok': True}
+    names = ['Räts', 'Räts 2', 'Räts 3']
+    assert sorted(name for _, name in listed()) == sorted(path.stem for path in dock.folder.parent.rglob('*.*')) == sorted(path.stem for path in dock.folder.iterdir()) == names
+    for number, name in listed():
+        status, headers, picture = dock.fetch(f'/logos/{number}')
+        assert (status, headers['Content-Type'], picture) == (200, 'image/png', (dock.folder / f'{name}.png').read_bytes())
+    assert dock.ask('/logos/0123456789abcdef')[0] == dock.ask('/logos/../dock.py')[0] == 404
+
+
+@pytest.mark.parametrize('picture, reason', [(b'', 'PNG'), (b'<svg/>', 'PNG'), (png(1)[:-20], 'PNG'), (png(1, kind=2), 'transparency'), (png(1, side=513), '512')])
+def test_what_is_no_logo_is_refused_with_the_reason(dock_with_logos, picture, reason):
+    status, _, text = dock_with_logos.ask('/logos/61', 'POST', picture)
+    assert status == 400 and reason in json.loads(text)['error'] and not list(dock_with_logos.folder.glob('*'))
+
+
+def test_logos_have_an_end(dock_with_logos):
+    dock = dock_with_logos
+    assert [dock.ask('/logos/61', 'POST', png(red))[0] for red in range(33)] == [200] * 32 + [400]
+    assert len(list(dock.folder.iterdir())) == 32
+
+
+def test_no_other_page_can_add_a_logo(dock_with_logos):
+    dock = dock_with_logos
+    for headers in {'Origin': 'http://evil.example'}, {'Origin': f'http://127.0.0.1:{dock.port + 1}'}, {'Sec-Fetch-Site': 'cross-site'}, {'Host': f'evil.example:{dock.port}'}:
+        assert dock.ask('/logos/61', 'POST', png(1), **headers)[0] == 403, headers
+    assert dock.ask('/logos/61')[0] == 404 and not dock.folder.exists()          # opening the address adds nothing either
+
+
+def test_without_a_folder_there_are_no_logos(dock):
+    assert json.loads(dock.ask('/logos/')[2]) == {'logos': []} and dock.ask('/logos/61', 'POST', png(1))[0] == 400

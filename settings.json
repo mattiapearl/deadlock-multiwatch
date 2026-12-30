@@ -11,28 +11,16 @@
     "y": 390,
     "width": 640,
     "hud": true,
-    "bar": "always",
-    "inside": "both",
-    "inside_controls": "buttons",
-    "inside_corner": "outer",
     "border": 1,
     "border_color": "#FFEFD740",
-    "corners": 0,
-    "shadow": 12,
-    "shadow_strength": 63,
-    "shadow_color": "#000000",
-    "buttons": "pointer",
+    "shadow": true,
+    "buttons": true,
     "box": "game",
-    "box_corner": "right",
-    "box_name": true,
-    "box_state": true,
-    "box_setups": true,
-    "box_keys": true,
-    "box_game_keys": true,
+    "objectives": false,
     "messages": "all",
     "clean": false,
     "sound": 0,
-    "sound_follows": false,
+    "scene": 2,
     "guide": true
   },
   "places": {
@@ -54,7 +42,17 @@
     "crosshair": true,
     "stamina": true,
     "casts": true,
-    "status": true
+    "status": true,
+    "team": true,
+    "name_above": false
+  },
+  "teams": {
+    "names": "below",
+    "logos": false,
+    "name_1": "",
+    "name_2": "",
+    "logo_1": "",
+    "logo_2": ""
   },
   "keys": {
     "toggle": "v",
@@ -65,13 +63,16 @@
     "previous": "comma",
     "swap": "x",
     "camera": "f",
+    "camera_save": "",
+    "camera_next": "",
+    "camera_previous": "",
     "sound": "e",
     "hud": "h",
-    "size": "",
     "options": "o",
     "setup_next": "",
     "setup_previous": "",
     "clean": "",
+    "swap_teams": "",
     "player_1": "pad_1",
     "player_2": "pad_2",
     "player_3": "pad_3",
@@ -93,10 +94,11 @@
     {"name": "Left team", "key": "f10", "split": true, "views": [{"player": 1}, {"player": 2}, {"player": 3}, {"player": 4}, {"player": 5}, {"player": 6}]},
     {"name": "Right team", "key": "f11", "split": true, "views": [{"player": 7}, {"player": 8}, {"player": 9}, {"player": 10}, {"player": 11}, {"player": 12}]}
   ],
+  "cameras": [],
   "styles": [
-    {"name": "Simple", "show": {"level": false, "souls": false, "active_items": false, "passive_items": false, "items": false, "buffs": false, "crosshair": false, "stamina": false, "casts": false}},
+    {"name": "Simple", "look": {"level": false, "souls": false, "active_items": false, "passive_items": false, "items": false, "buffs": false, "crosshair": false, "stamina": false, "casts": false}},
     {"name": "Full"},
-    {"name": "Stream", "window": {"bar": "inside", "inside": "name", "border": 2, "border_color": "team", "buttons": "never", "box": "hidden", "messages": "none"}}
+    {"name": "Stream", "look": {"border": 2, "border_color": "team", "box": "hidden"}}
   ],
   "dock": {
     "on": true,

@@ -4,11 +4,12 @@
   Multiwatch.bat <replay>        start it with a replay: a .dem file, or the match number of a replay you have downloaded
   Multiwatch.bat update          only bring the second game folder up to date
   Multiwatch.bat remove          delete the second game folder
+  Multiwatch Lobby.bat           start the game for custom matches on Valve's servers (a folder of its own, "game-lobby")
 
 Your normal Deadlock is only read, never changed. The changed files go into a small second game folder (about 650 MB): "game" next
 to this file, or "deadlock-multiwatch" on the drive of Deadlock if that is another one. Everything else is read from the normal
 installation. After a game update, or a change in settings.json, the second folder is brought up to date at the next start."""
-import ctypes, hashlib, json, os, re, shutil, subprocess, sys, tempfile, threading, time, winreg
+import ctypes, hashlib, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, winreg
 from ctypes import wintypes
 from pathlib import Path
 import build, patcher
@@ -18,7 +19,9 @@ settings_file = Path(os.environ.get('MULTIWATCH_SETTINGS', here / 'settings.json
 APP = '1422450'
 PATCHED = {'citadel/bin/win64/client.dll': patcher.patch, 'citadel/bin/win64/server.dll': patcher.patch_server, 'bin/win64/engine2.dll': patcher.patch_engine,
            'bin/win64/scenesystem.dll': patcher.check_scenesystem}
+LOBBY = 'citadel/bin/win64/client.dll',                                         # all that the views need; the others are for matches on this PC and for separate settings
 PROGRAMS = 'bin/win64', 'citadel/bin/win64'
+WINDOWS = 'citadel/cfg/multiwatch_window.txt'                                   # the choices for windows, HUD and keys of the last session
 LEAVE_OUT = re.compile(r'deadworks|\.(mdmp|dem|pdb|multiwatch-backup)$', re.I)        # crash dumps and the like
 
 
@@ -27,6 +30,13 @@ RUNNING = 'Deadlock is running. Close it first.'
 
 class Problem(Exception):
     """shown to the user as it is"""
+
+
+def read_settings():
+    try:
+        return json.loads(settings_file.read_text(encoding='utf-8-sig'))
+    except ValueError as e:
+        raise Problem(f'settings.json cannot be read: {e}. In paths write / instead of \\.')
 
 
 def steam(key, name):
@@ -135,12 +145,27 @@ def gameinfo(text, game, folder):
     return text[:block.start(1)] + ''.join(f'\n\t\t\t{x}' for x in lines) + '\n\t\t' + text[block.end(1):]
 
 
-def update(game, folder, settings):
+def in_use(folder):
+    """does a game run from this folder, in whichever Windows session?"""
+    try:
+        open(folder / 'bin/win64/deadlock.exe', 'r+b').close()
+    except FileNotFoundError:
+        pass
+    except PermissionError:
+        return True
+    return False
+
+
+def update(game, folder, settings, live=None, changed=tuple(PATCHED)):
+    """live: 'main' or 'seat' for a game of Multiwatch Live, which keeps Valve's own program files; see live/live.py
+    changed: the program files that are changed; the others of PATCHED are only looked at, whether the mod fits this version"""
     files = programs(game)
-    own = [settings_file, *(here / n for n in ('play.py', 'patcher.py', 'build.py', 'native/multiwatch.obj')), *sorted((here / 'ui').iterdir()), *sorted((here / 'tools').glob('*.py'))]
+    own = [settings_file, *(here / n for n in ('play.py', 'patcher.py', 'build.py', 'native/multiwatch.obj')), *sorted((here / 'ui').iterdir()), *(sorted((here / 'live').glob(live + '.*')) if live else ()), *sorted((here / 'tools').glob('*.py'))]
     mark = hashlib.sha1(json.dumps([str(game), str(folder), [(f, *state(game / f)) for f in [*files, 'citadel/gameinfo.gi', 'citadel/pak01_dir.vpk']]]).encode())
     for f in own:
         mark.update(f.read_bytes())
+    kept = (folder / WINDOWS).read_text(encoding='utf-8') if live == 'main' and (folder / WINDOWS).is_file() else ''
+    mark.update(kept.encode())
     mark, stamp, normal = mark.hexdigest(), folder / 'multiwatch.json', game.resolve()
     if folder.is_relative_to(normal) or normal.is_relative_to(folder):
         raise Problem(f'The second game folder must not be inside the normal one ({game}). Choose another place in settings.json ("folder").')
@@ -153,7 +178,7 @@ def update(game, folder, settings):
     last = note(folder)
     if last.get('mark') == mark and all((folder / f).is_file() and [*state(folder / f)] == s for f, s in last['files'].items()):
         return
-    if running('deadlock.exe'):
+    if in_use(folder) if live else running('deadlock.exe'):
         raise Problem(RUNNING)
     print(f'Preparing the second game folder {folder} (first start, game update or changed settings). This can take a minute ...', flush=True)
     # everything that can fail comes before the first change
@@ -162,15 +187,17 @@ def update(game, folder, settings):
     except ValueError as e:
         raise Problem(f'settings.json: {e}. README.md lists what is possible.')
     new = {}
-    for name, patch in PATCHED.items():
+    for name, patch in ({} if live else PATCHED).items():
         try:
-            new[name] = patch((game / name).read_bytes())
+            data = patch((game / name).read_bytes())
         except patcher.PatchError as e:
             raise Problem(f'This version of Deadlock does not fit the mod yet, so nothing was changed ({name.rsplit("/", 1)[1]}: {e}).')
+        if name in changed:
+            new[name] = data
     new['citadel/gameinfo.gi'] = gameinfo((game / 'citadel/gameinfo.gi').read_text(encoding='utf-8', errors='surrogateescape'), game, folder).encode('utf-8', 'surrogateescape')
     with tempfile.TemporaryDirectory() as out:
         try:
-            vpk, cfg = build.build(game, settings_file, Path(out))
+            vpk, cfg = build.build(game, settings_file, Path(out), live, kept)
         except ValueError as e:
             raise Problem(f'This version of Deadlock does not fit the mod yet, so nothing was changed ({e}).')
         new['citadel/addons/pak01_dir.vpk'], new['citadel/cfg/multiwatch.cfg'] = vpk.read_bytes(), cfg.read_bytes()
@@ -200,6 +227,14 @@ def user_settings(folder):
         if machine.is_file():                                                   # sound goes to the Windows default device
             machine.write_bytes(re.sub(rb'(?m)^\s*"sound_device_override[^\n]*\n', b'', machine.read_bytes()))
     return target.parent
+
+
+def share_choices(folder, lobby):
+    """what you have set up in the game for replays is there in the one for lobbies too, and the other way round: the last session counts"""
+    other = folder.with_name(folder.name.removesuffix('-lobby') if lobby else f'{folder.name}-lobby')
+    last = max((f for f in (folder / WINDOWS, other / WINDOWS) if f.is_file()), key=lambda f: f.stat().st_mtime_ns, default=None)
+    if last == other / WINDOWS:
+        copy(last, folder / WINDOWS)
 
 
 def find_replay(name, game, folder):
@@ -239,22 +274,53 @@ def start_dock(settings, pid, *options):
     print(f'No dock this time: another program uses port {dock["port"]}. Choose another one in settings.json ("dock").' if helper.wait() == 3 else 'No dock this time: it could not start.')
 
 
-def next_steps(settings, replay):
+def next_steps(settings, replay, lobby=False):
     key = build.choices(settings, {'keys': build.CHOICES['keys']})['keys']['options'].upper().replace('_', ' ')
     look = 'The second view opens by itself.' + (f' Press {key} to choose how it looks.' if key else '')
+    print('\nThis is the observer version of Deadlock: a copy with a changed game file, which shows spectators several views.'
+          '\nIn a player slot it does nothing. Your normal Deadlock in Steam stays as it is.')
     print(f'\nDeadlock is starting with your replay. {look}' if replay else f'''
-Deadlock is starting. Next:
-  1. In the game, open a replay: Profile > Match History > Replay > Watch Replay.
-  2. {look}''', flush=True)
+Multiwatch is starting for custom matches, with your normal settings and keys.
+  Join the custom match with its code and take a spectator slot. {look}''' if lobby else f'''
+Multiwatch is starting in its separate game folder.
+  For a replay, open Profile > Match History > Replay > Watch Replay.
+  For a custom match on Valve's servers, start Multiwatch Lobby.bat instead. To host a match on this PC, start Multiwatch Match.bat.
+  {look}''', flush=True)
+
+
+def addresses():
+    """of this PC in the local network, first the one that its connections normally use (nothing is sent to find that out)"""
+    found = [a for a in dict.fromkeys(socket.gethostbyname_ex(socket.gethostname())[2]) if not a.startswith('127.')]
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as way:
+        try:
+            way.connect(('192.0.2.1', 9))                                       # an address that exists nowhere, only for documents
+            found.sort(key=way.getsockname()[0].__ne__)
+        except OSError:
+            pass                                                                # a network without a way out: any of them may be right
+    return [a for a in found if a.startswith(('192.168.', '10.')) or a.startswith('172.') and 16 <= int(a.split('.')[1]) < 32] or found
+
+
+def observe(settings, game, folder, *options, lobby=False):
+    """starts the game with the extra views, returns its process; lobby: with VAC, as Valve's servers want it, and with your normal settings"""
+    own = settings.get('start_options', '').split()
+    if lobby and '-insecure' in (option.lower() for option in own):
+        raise Problem('Take -insecure out of the start options in settings.json: no server with VAC lets such a game in.')
+    # with -insecure alone the game opens its developers' console to the whole network, without a password
+    command = [str(folder / 'bin/win64/deadlock.exe'), '-game', str(folder / 'citadel'), *([] if lobby else ['-insecure']), '-novconsole', '-novid', *own, '+exec', 'multiwatch', *options]
+    wait_for_steam()
+    share_choices(folder, lobby)
+    # Steam Cloud holds one set of settings and keys. engine2.dll is not changed for lobbies, so that game writes to it: from the normal settings, not from an old copy
+    separate = {} if lobby else {'USRLOCALCITADEL': str(user_settings(folder))}
+    return subprocess.Popen(command, cwd=folder / 'bin/win64', env={**os.environ, 'SteamAppId': APP, 'SteamGameId': APP, **separate},
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.DETACHED_PROCESS)
 
 
 def main(args):
+    lobby = args[:1] == ['lobby']
+    args = args[lobby:]
     if args and args[0] in ('-h', '--help', '/?', 'help'):
         return print(__doc__)
-    try:
-        settings = json.loads(settings_file.read_text(encoding='utf-8-sig'))
-    except ValueError as e:
-        raise Problem(f'settings.json cannot be read: {e}. In paths write / instead of \\.')
+    settings = read_settings()
     if args and args[0] == 'remove':
         try:
             folder = second_folder(settings, find_game(settings))
@@ -262,33 +328,34 @@ def main(args):
             folder = second_folder(settings, None)
         if running('deadlock.exe'):
             raise Problem(RUNNING)
-        if not note(folder):
+        folders = [f for f in (folder, *(folder.with_name(f'{folder.name}-{kind}') for kind in ('lobby', 'main', 'seat'))) if note(f)]        # the last two: Multiwatch Live
+        if not folders:
             raise Problem(f'There is no second game folder in {folder}.')
-        other = {f.name for f in folder.iterdir()} - {'multiwatch.json', 'bin', 'build', 'citadel', 'core', 'settings'}
-        if other:
-            raise Problem(f'Nothing was deleted, because {folder} also contains something that is not from Multiwatch: {", ".join(sorted(other))}. Move it away first.')
-        gone = folder.with_name(f'{folder.name}.{os.getpid()}')
-        try:
-            folder.rename(gone)                                                 # does not work, with nothing deleted yet, while a file in it is in use
-        except OSError:
-            raise Problem(f'Another program still uses {folder}. Close it (also windows that show this folder), then try again.')
-        shutil.rmtree(gone)
-        return print(f'Deleted {folder}. Your normal Deadlock was never changed.')
+        for folder in folders:
+            other = {f.name for f in folder.iterdir()} - {'multiwatch.json', 'bin', 'build', 'citadel', 'core', 'settings'}
+            if other:
+                raise Problem(f'Nothing was deleted, because {folder} also contains something that is not from Multiwatch: {", ".join(sorted(other))}. Move it away first.')
+        for folder in folders:
+            gone = folder.with_name(f'{folder.name}.{os.getpid()}')
+            try:
+                folder.rename(gone)                                             # does not work, with nothing of it deleted yet, while a file in it is in use
+            except OSError:
+                raise Problem(f'Another program still uses {folder}. Close it (also windows that show this folder), then try again.')
+            shutil.rmtree(gone)
+            print(f'Deleted {folder}.')
+        return print('Your normal Deadlock was never changed.')
     game = find_game(settings)
     folder = second_folder(settings, game)
-    update(game, folder, settings)
+    if lobby:
+        folder = folder.with_name(f'{folder.name}-lobby')
+    update(game, folder, settings, changed=LOBBY if lobby else tuple(PATCHED))
     if args and args[0] == 'update':
         return print(f'{folder} is up to date.')
     if running('deadlock.exe'):
         raise Problem(RUNNING)
-    command = [str(folder / 'bin/win64/deadlock.exe'), '-game', str(folder / 'citadel'), '-insecure', '-novid', *settings.get('start_options', '').split(), '+exec', 'multiwatch']
-    if args:
-        command += ['+playdemo', find_replay(args[0], game, folder)]
-    wait_for_steam()
-    deadlock = subprocess.Popen(command, cwd=folder / 'bin/win64', env={**os.environ, 'SteamAppId': APP, 'SteamGameId': APP, 'USRLOCALCITADEL': str(user_settings(folder))},
-                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.DETACHED_PROCESS)
-    next_steps(settings, bool(args))
-    start_dock(settings, deadlock.pid, f'--game={game}')
+    deadlock = observe(settings, game, folder, *(['+playdemo', find_replay(args[0], game, folder)] if args else []), lobby=lobby)
+    next_steps(settings, bool(args), lobby)
+    start_dock(settings, deadlock.pid, f'--game={game}', f'--logos={settings_file.parent / "logos"}')
     try:
         code = deadlock.wait(60)                                                # so that these lines can be read, and a start that fails is seen
     except (subprocess.TimeoutExpired, KeyboardInterrupt):

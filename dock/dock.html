@@ -11,6 +11,7 @@
 @font-face { font-family: Pulp; src: url(/art/font/pulp); font-display: swap; }
 @font-face { font-family: Radiance; src: url(/art/font/radiance); font-display: swap; }
 @font-face { font-family: Radiance; src: url(/art/font/radiance-bold); font-weight: 600; font-display: swap; }
+@font-face { font-family: Oracle; src: url(/art/font/oracle); font-weight: 600; font-display: swap; }
 :root {
   --ground: #10130d; --text: #ffefd7; --on: #5fe69e; --alarm: #ff7a52; --quiet: rgba(255, 239, 215, .68); --line: rgba(255, 239, 215, .14);
   font: 16px/1.3 Radiance, "Segoe UI", sans-serif; color: var(--text); background: var(--ground);
@@ -23,7 +24,8 @@ button { padding: 0; border: 0; background: none; font: inherit; color: inherit;
 button[aria-disabled=true] { opacity: .4; cursor: default; }
 button:active, button[data-busy] { filter: brightness(1.35); }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
-h1, h2, .view .hero { font-family: Pulp, Rockwell, "Segoe UI", serif; font-weight: 400; line-height: 1; }
+h1, h2 { font-family: Pulp, Rockwell, "Segoe UI", serif; font-weight: 400; line-height: 1; }
+.view .hero, .names { font-family: Oracle, Radiance, "Segoe UI", sans-serif; font-weight: 600; line-height: 1; }      /* the names, as on the scoreboard of the game */
 h2 { font-size: 21px; margin-bottom: 12px; }
 main { max-width: 1760px; margin: auto; }
 main[data-is=waiting] .live, main[data-is=off] .live { opacity: .45; }
@@ -37,12 +39,7 @@ main[data-is=waiting] .live, main[data-is=off] .live { opacity: .45; }
 [data-art] .icon[data-icon=plus] { -webkit-mask-image: url(/art/part/plus); }
 [data-art] .icon[data-icon=copy] { -webkit-mask-image: url(/art/part/copy); }
 [data-art] .icon[data-icon=check] { -webkit-mask-image: url(/art/part/check); }
-[data-art] .icon[data-icon=west] { -webkit-mask-image: url(/art/part/west); }
-[data-art] .icon[data-icon=east] { -webkit-mask-image: url(/art/part/east); }
 [data-art] .icon[data-icon=swap] { -webkit-mask-image: url(/art/part/swap); }
-[data-art] .icon[data-icon=eye] { -webkit-mask-image: url(/art/part/eye); }
-[data-art] .icon[data-icon=diagonal] { -webkit-mask-image: url(/art/part/diagonal); }
-[data-art] .icon[data-icon=gear] { -webkit-mask-image: url(/art/part/gear); }
 
 /* the players, where the game has them */
 #bar { display: grid; grid-template-columns: minmax(0, 1fr) 250px minmax(0, 1fr); gap: 14px; align-items: start; }
@@ -69,10 +66,12 @@ main[data-is=waiting] .live, main[data-is=off] .live { opacity: .45; }
 .chip { padding: 1px 6px 0; border-radius: 3px; background: var(--ground); color: var(--text); font-weight: 600; font-size: 12px; line-height: 17px; }
 .player .chip { position: absolute; bottom: 0; }
 
-#plate { padding: 10px 8px 8px; border-radius: 6px; background: rgba(16, 19, 13, .78); text-align: center; }
+#plate { padding: 8px 8px 4px; border-radius: 6px; background: rgba(16, 19, 13, .78); text-align: center; }
 h1 { font-size: 24px; }
+#version { margin-top: 4px; font-size: 14px; line-height: 16px; }
 #status { display: grid; place-items: center; min-height: 60px; line-height: 20px; margin-top: 2px; color: var(--quiet); overflow-wrap: anywhere; }     /* three lines: a message must not move the page */
 #status[data-is=off], #status[data-said] { color: var(--alarm); }
+#status[data-said=good] { color: var(--on); }
 
 /* the screen: who is where */
 #tabs { display: flex; gap: 28px; margin-top: 6px; }
@@ -99,15 +98,33 @@ h1 { font-size: 24px; }
 .view[data-small] .icon { width: 13px; height: 13px; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.actions button { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 0 18px; border: 1px solid var(--line); font-weight: 600; }
+.actions button { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 13px; border: 1px solid var(--line); font-weight: 600; }
 .actions button[aria-pressed=true] { border-color: var(--on); background: var(--on); color: var(--ground); }
 [data-art] .actions button { border: 0; background: none; }
 [data-art] .actions button::before { content: ""; position: absolute; inset: 0; z-index: -1; border: 1px solid transparent; border-image: url(/art/part/button) 88 84 fill / 50% 22px; opacity: .55; }
 [data-art] .actions button:hover:not([aria-disabled=true])::before { opacity: 1; }
 [data-art] .actions button[aria-pressed=true]::before { border-image: none; border-radius: 23px; background: var(--on); -webkit-mask-box-image: url(/art/part/button-full) 88 84 fill / 50% 22px; opacity: 1; }
-#add { margin-left: auto; }
 
 /* setups and switches, on the game's paper */
+/* names and logos of the teams */
+#teams { display: grid; grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr); gap: 16px; align-items: start; }
+.club { --tint: #d4870c; padding: 16px 20px 20px; border-top: 4px solid var(--tint); background: rgba(16, 19, 13, .72); }
+.club[data-team="1"] { --tint: #4e76c4; }
+.club .game { display: block; margin-bottom: 8px; color: var(--quiet); }
+.club input[type=text] { width: 100%; height: 52px; padding: 0 14px; border: 0; background: #000; color: var(--tint); font: 600 28px/1 Oracle, "Segoe UI", sans-serif; }
+.club input[type=text]::placeholder { color: var(--quiet); opacity: .5; }
+.crests { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; margin-top: 12px; }
+.crest { position: relative; display: grid; place-items: center; aspect-ratio: 1; min-width: 0; overflow: hidden; background: rgba(0, 0, 0, .5); font-size: 12px; cursor: pointer; }
+.crest:hover { background: #000; }
+.crest[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--on); }
+.crest .logo { position: absolute; inset: 10px; width: calc(100% - 20px); height: calc(100% - 20px); object-fit: contain; }
+.crest .icon { width: 26px; height: 26px; }
+.crest.add:focus-within { outline: 2px solid var(--text); outline-offset: 3px; }
+.crest input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0; }
+#exchange { display: grid; place-items: center; height: 52px; margin-top: 45px; background: rgba(0, 0, 0, .5); color: var(--on); }
+#exchange:hover { background: #000; }
+#exchange .icon { width: 30px; height: 30px; }
+
 aside { padding: 20px 20px 10px; background: rgba(16, 19, 13, .72); }
 [data-art] aside { background: url(/art/part/paper) center / 100% 100%; }
 #setups { align-items: start; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; margin-bottom: 24px; }
@@ -117,6 +134,7 @@ aside { padding: 20px 20px 10px; background: rgba(16, 19, 13, .72); }
 .setup[aria-pressed=true] rect { fill: var(--on); }
 .setup .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 5px; font-size: 14px; line-height: 17px; overflow-wrap: anywhere; }
 .setup[aria-pressed=true] .name { color: var(--on); font-weight: 600; }
+.setup[data-changed]::after { content: ""; position: absolute; right: 5px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--alarm); }
 .key { position: absolute; left: 4px; top: 4px; padding: 0 5px; border-radius: 3px; background: #e8e4ea; box-shadow: inset 0 -2px #aca395; color: var(--ground); font-size: 12px; line-height: 18px; font-weight: 600; }
 .switch { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 38px; color: var(--quiet); }
 .switch + .switch { border-top: 1px solid var(--line); }
@@ -131,32 +149,27 @@ aside { padding: 20px 20px 10px; background: rgba(16, 19, 13, .72); }
 /* the overlay: a small window with every part in its place. The numbers in the drawing are those of the HUD in the game, 1280 x 720 */
 #scene { --high: clamp(230px, 100vh - 454px, 760px); --px: 1.4px; display: grid; place-items: center; height: var(--high); overflow: hidden; background: #2c3027; box-shadow: 0 0 0 2px #000, 0 14px 40px rgba(0, 0, 0, .55); }
 [data-art] #scene { background: linear-gradient(rgba(16, 19, 13, .5), rgba(16, 19, 13, .5)), url(/art/part/around) center / cover; }
-#small { position: relative; width: min(92%, var(--high) * 1.46); overflow: hidden; border: calc(var(--border) * var(--px)) solid var(--border-color); border-radius: calc(var(--corners) * var(--px)); background: #43392f padding-box; box-shadow: 0 0 calc(var(--shadow) * var(--px)) var(--shadow-color); }
+#small { position: relative; width: min(92%, var(--high) * 1.46); overflow: hidden; border: calc(var(--border) * var(--px)) solid var(--border-color); background: #43392f padding-box; }
+#small[data-shadow] { box-shadow: 0 0 calc(24 * var(--px)) #000; }
 [data-art] #small { background: url(/art/part/still) center / cover padding-box; }
-#title { display: none; align-items: center; gap: 10px; height: 34px; padding: 0 10px; background: #1a1a1a; }
-#small[data-bar=always] #title, #small[data-bar=hover]:hover #title { display: flex; }
-#small[data-bar=hover] #title { position: absolute; z-index: 1; inset: 0 0 auto; }
 #small .names { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#small .hero { font-family: Pulp, Rockwell, "Segoe UI", serif; font-size: 19px; }
-#small .called { margin-left: 4px; font-size: 14px; }
+#small .hero { font-size: 19px; }
+#small .called, #small .names .club-name { margin-left: 4px; font-size: 14px; }
+#small .names .club-name { color: var(--team); }
+#small .names .club-logo { height: 18px; max-width: 54px; margin-left: 5px; object-fit: contain; vertical-align: -4px; }
 #small[data-nameless] .names { visibility: hidden; }
-#inside { display: none; position: absolute; top: 10px; right: 14px; max-width: 80%; text-align: right; text-shadow: 0 0 4px #10130d, 0 0 4px #10130d; }
-#small[data-bar=inside] #inside { display: grid; gap: 6px; }
-#small[data-corner=left] #inside { right: auto; left: 14px; text-align: left; }
+#inside { position: absolute; top: 10px; left: 14px; max-width: 80%; pointer-events: none; text-shadow: 0 0 4px #10130d, 0 0 4px #10130d; }
 #inside .hero { font-size: 26px; }
-#inside .called { font-size: 18px; }
-.tools, .caps { display: flex; justify-content: flex-end; align-items: center; gap: 12px; filter: drop-shadow(0 0 2px #10130d); }
-#small[data-corner=left] .tools, #small[data-corner=left] .caps { justify-content: flex-start; }
-.caps { gap: 5px; }
-kbd { min-width: 20px; padding: 0 5px; border-radius: 3px; background: #e8e4ea; box-shadow: inset 0 -2px #aca395; color: var(--ground); font: 600 13px/20px Radiance, sans-serif; text-align: center; text-shadow: none; }
-kbd + .icon { margin-right: 7px; }
-#small[data-inside=controls] #inside .names, #small[data-inside=name] .tools, #small[data-inside=name] .caps, #small[data-controls=keys] .tools, #small[data-controls=buttons] .caps { display: none; }
+#inside .called, #small #inside .club-name { font-size: 18px; }
+#small #inside .club-logo { height: 22px; }
 
 #hud { display: block; width: 100%; aspect-ratio: 16 / 9; user-select: none; }
 .drawing { fill: #ffefd7; font: 600 40px Radiance, "Segoe UI", sans-serif; }
-.drawing .hero { font: 400 34px Pulp, Rockwell, serif; }
-.drawing .called { font-size: 26px; }
+.drawing .hero { font: 600 34px Oracle, "Segoe UI", sans-serif; }
+.drawing .called { font: 600 26px Oracle, "Segoe UI", sans-serif; }
 .drawing .small { font-size: 32px; }
+#draw-nameabove text, #draw-nameabove .called { font: 600 24px Oracle, "Segoe UI", sans-serif; }
+#draw-nameabove .club-name { fill: var(--team, #d4870c); }
 .drawing .little { font-size: 26px; }
 .dark { filter: brightness(0); }
 #hud g[data-part] { cursor: pointer; }
@@ -166,13 +179,12 @@ kbd + .icon { margin-right: 7px; }
 #scene:hover [data-off] .drawing, #hud [data-off][data-lit] .drawing { opacity: .3; }
 #hud [data-lit] .hit { fill: rgba(95, 230, 158, .28); stroke: var(--on); stroke-dasharray: none; }
 
-#frame { display: grid; grid-template-columns: 1.2fr .8fr 1.4fr; gap: 6px 24px; margin-top: 10px; }
-#frame[data-idle] { opacity: .45; }
-#small[data-tile] { border: 0; border-radius: 0; box-shadow: none; }
+#frame { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 6px 24px; margin-top: 10px; }
+#shadow[data-idle] { opacity: .45; }
+#small[data-tile] { border: 0; box-shadow: none; }
 .field .switch { min-height: 32px; }
 .range { display: flex; align-items: center; gap: 10px; min-height: 28px; }
 .range output { min-width: 40px; text-align: right; white-space: nowrap; }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 input[type=range] { flex: 1; width: 100%; min-width: 0; height: 28px; margin: 0; background: none; cursor: pointer; appearance: none; -webkit-appearance: none; --track: linear-gradient(90deg, var(--text) var(--at, 0%), #000 0); }
 input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--track); }
 input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--track); }
@@ -186,7 +198,6 @@ input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 20px; heigh
 .own input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .own:focus-within { outline: 2px solid var(--text); outline-offset: 3px; }
 
-.head span { font: 400 21px/1 Pulp, Rockwell, "Segoe UI", serif; color: var(--text); }
 #parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(59px, 1fr)); gap: 10px 8px; margin-top: 8px; }
 .part { position: relative; color: var(--quiet); font-size: 13px; line-height: 16px; text-align: center; }
 .part svg { display: block; width: 100%; height: 44px; margin-bottom: 4px; padding: 7px 5px; background: rgba(0, 0, 0, .5); opacity: .4; pointer-events: none; }
@@ -196,14 +207,52 @@ input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 20px; heigh
 .part[aria-pressed=true] i { background: var(--on); box-shadow: none; }
 .part:hover svg, .part[data-lit] svg { background: rgba(95, 230, 158, .22); }
 .part[data-idle] { opacity: .45; }
-#parts ~ h2 { margin: 18px 0 8px; }
 .choice { display: flex; gap: 3px; }
 #styles { margin-bottom: 14px; }
 #styles button { min-height: 44px; font-size: 17px; }
-#within .choice { margin-top: 6px; }
 .choice button { flex: 1 1 0; min-height: 36px; padding: 0 4px; background: rgba(0, 0, 0, .5); color: var(--quiet); font-size: 14px; line-height: 16px; text-align: center; }
 .choice button:hover { color: var(--text); }
 .choice button[aria-pressed=true] { background: var(--on); color: var(--ground); font-weight: 600; }
+
+.head span { font: 400 21px/1 Pulp, Rockwell, "Segoe UI", serif; color: var(--text); }
+
+/* a row to change something: its name, then what can be done with it */
+.line { display: flex; align-items: center; gap: 6px; }
+.line button, .spot, .keep, #reset { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 38px; min-height: 38px; padding: 0 11px; background: rgba(0, 0, 0, .5); color: var(--quiet); }
+.line button:hover:not([aria-disabled=true]), .spot:hover, .keep:hover:not([aria-disabled=true]), #reset:hover { background: #000; color: var(--text); }
+.line button[aria-pressed=true], .spot[aria-pressed=true] { background: var(--on); color: var(--ground); font-weight: 600; }
+.line input, select { flex: 1; width: 100%; min-width: 0; height: 38px; padding: 0 10px; border: 0; border-radius: 0; background: #000; color: var(--text); font: inherit; }
+.line input::placeholder { color: var(--quiet); opacity: .7; }
+.line .remove[data-sure] { background: var(--alarm); color: var(--ground); }
+.line .key { position: static; flex: none; }
+#this-scene { margin: -8px 0 24px; }
+#sources { display: grid; gap: 6px; margin-top: 6px; }
+.source { display: flex; align-items: center; gap: 8px; }
+.source .chip, .spot .chip, .number .chip { min-width: 20px; padding-inline: 4px; text-align: center; }
+#spots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.spot bdi { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#camera-list { display: grid; gap: 6px; }
+.keep.wide, #reset { width: 100%; margin: 12px 0 10px; }
+#no-cameras { color: var(--quiet); }
+
+.actions #layout, .actions #amount { display: flex; align-items: center; gap: 3px; }
+.actions #layout button, .actions #amount button { min-width: 44px; padding: 0 7px; border: 0; background: rgba(0, 0, 0, .5); }
+.actions #layout button:hover, .actions #layout button[aria-pressed=true], .actions #amount button:hover:not([aria-disabled=true]) { background: #000; }
+[data-art] #layout button::before, [data-art] #amount button::before { display: none; }
+#layout svg { display: block; width: 44px; height: 25px; }
+#layout rect { fill: rgba(255, 239, 215, .3); }
+#layout .over { stroke: #000; stroke-width: 2; }
+#layout [aria-pressed=true] rect { fill: var(--on); }
+#amount output { min-width: 28px; text-align: center; font-size: 20px; font-weight: 600; }
+
+/* the visuals: for all scenes, for this one or for one of its views. What has a value of its own there is underlined */
+#scope { margin-bottom: 6px; }
+#scope button { font-size: 16px; }
+.part[data-own] span, .switch[data-own] span, .choice button[data-own] { text-decoration: underline 2px; text-underline-offset: 4px; }
+#spectator h2 { margin: 18px 0 8px; }
+#spectator .switch { margin-top: 10px; }
+.page.plain { grid-template-columns: minmax(0, 560px); justify-content: center; }
+#notice { margin-top: 26px; color: var(--quiet); }
 
 details { margin-top: 22px; color: var(--quiet); }
 summary { width: fit-content; padding: 8px 0; cursor: pointer; }
@@ -236,16 +285,18 @@ details p { max-width: 74ch; margin-bottom: 10px; }
   #bar { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   #plate { order: -1; padding: 10px; }
   #status { min-height: 40px; }
+  #tabs { justify-content: space-between; gap: 6px; }
+  #tabs a { font-size: clamp(12px, 3.6vw, 21px); }
   .team, .team[data-team="0"] { justify-content: center; }
   .player .name { font-size: 11px; }
   .actions button { flex: 1 1 40%; padding: 0 8px; }
   #scene { --high: 64vw; --px: 1px; }
   #frame { grid-template-columns: minmax(0, 1fr); }
-  #title { height: 26px; }
-  #title .icon { width: 13px; height: 13px; }
   #inside .hero { font-size: clamp(13px, 3.4vw, 19px); }
-  #inside .called { font-size: clamp(11px, 2.6vw, 14px); }
-  #add { margin: 0; }
+  #inside .called, #small #inside .club-name { font-size: clamp(11px, 2.6vw, 14px); }
+  #small #inside .club-logo { height: 16px; }
+  #teams { grid-template-columns: minmax(0, 1fr); }
+  #exchange { margin: 0; }
 }
 </style>
 
@@ -254,49 +305,66 @@ details p { max-width: 74ch; margin-bottom: 10px; }
     <div class="team live" data-team="0" role="group" aria-label="Left team: who the selected view shows"></div>
     <div id="plate">
       <h1>Multiwatch</h1>
+      <p id="version">Observer version</p>
       <p id="status" role="status" data-is="waiting"><span id="words">Connecting</span></p>
     </div>
     <div class="team live" data-team="1" role="group" aria-label="Right team: who the selected view shows"></div>
   </div>
-  <nav id="tabs" aria-label="Pages"><a href="#views">Views</a><a href="#overlay">Overlay</a></nav>
-  <div class="page" data-on="views">
+  <nav id="tabs" aria-label="Pages"><a href="#scenes">Scenes</a><a href="#overlay">Overlay</a><a href="#cameras">Cameras</a><a href="#teams">Teams</a><a href="#settings">Settings</a></nav>
+  <div class="page" data-on="scenes cameras">
     <section id="stage" class="live" aria-label="The screen">
       <div id="screen"><p id="nothing" hidden>No match on the screen</p></div>
       <div class="actions">
+        <div id="layout" role="group" aria-label="Layout">
+          <button data-order="layout windows" aria-pressed="false" aria-label="Small windows over the main view" title="Small windows over the main view"><svg viewBox="0 0 48 27" aria-hidden="true"><rect width="48" height="27"/><rect class="over" x="30" y="3" width="15" height="9"/></svg></button>
+          <button data-order="layout equal" aria-pressed="false" aria-label="Split screen, all the same size" title="Split screen, all the same size"><svg viewBox="0 0 48 27" aria-hidden="true"><rect width="23" height="27"/><rect x="25" width="23" height="27"/></svg></button>
+          <button data-order="layout main" aria-pressed="false" aria-label="Split screen, the main view larger" title="Split screen, the main view larger"><svg viewBox="0 0 48 27" aria-hidden="true"><rect width="31" height="27"/><rect x="33" width="15" height="12.5"/><rect x="33" y="14.5" width="15" height="12.5"/></svg></button>
+        </div>
+        <div id="amount" role="group" aria-label="Number of views"><button id="fewer" aria-label="One view less" title="One view less">−</button><output id="count">1</output><button id="more" aria-label="One view more" title="One view more">+</button></div>
         <button id="make" title="The main view and the selected one change places"><span class="icon" data-icon="crown"></span>Make main</button>
-        <button id="hear" aria-pressed="false" title="The sound comes from where the selected view is"><span class="icon" data-icon="sound"></span>Sound here</button>
+        <button id="hear" aria-pressed="false" title="The sound comes from where the selected view is"><span class="icon" data-icon="sound"></span>Sound</button>
         <button id="free" aria-pressed="false" title="The camera of the selected view leaves its player"><span class="icon" data-icon="camera"></span>Free camera</button>
         <button id="close" title="Closes the selected view"><span class="icon" data-icon="cross"></span>Close</button>
-        <button id="add" data-order="add" title="One more player on the screen"><span class="icon" data-icon="plus"></span>Add a view</button>
+      </div>
+      <div id="spots" role="group" data-on="scenes" aria-label="Saved cameras for the selected view">
+        <button class="spot keep" title="Saves the place where the camera of the selected view is now"><span class="icon" data-icon="plus"></span><span>Save camera</span></button>
       </div>
     </section>
-    <aside class="live">
-      <h2>Setups</h2>
+    <aside class="live" data-on="scenes">
+      <h2>Scenes</h2>
       <div id="setups">
-        <button class="setup" id="save" data-order="setup save" title="Keeps the views on the screen as a new setup"><span class="plan"><span class="icon" data-icon="plus"></span></span><span class="words">Save this</span></button>
+        <button class="setup" id="save" data-order="setup save" title="Keeps what is on the screen as a new scene"><span class="plan"><span class="icon" data-icon="plus"></span></span><span class="words">New scene</span></button>
+      </div>
+      <div id="this-scene" hidden>
+        <div class="line"><input type="text" id="scene-name" maxlength="24" autocomplete="off" spellcheck="false" aria-label="Name of this scene"><button id="update" title="Keeps what is on the screen in this scene">Save</button><button id="remove" class="remove" aria-label="Delete this scene" title="Delete this scene"><span class="icon" data-icon="cross">Delete</span></button></div>
+        <div id="sources" role="group" aria-label="What each view of this scene starts with"></div>
       </div>
       <h2>Show</h2>
       <button class="switch" data-order="windows" aria-pressed="false" title="Shows or hides all extra views">Extra views<i></i></button>
-      <button class="switch" data-order="split" aria-pressed="false" title="The views share the screen and do not cover each other">Split screen<i></i></button>
-      <button class="switch" data-order="tiles" aria-pressed="false" title="Split screen: the main view gets more room, or all get the same">Main view larger<i></i></button>
       <button class="switch" data-order="hud" aria-pressed="false" title="Shows the most important numbers in each view">Small HUD<i></i></button>
-      <button class="switch" data-order="clean" aria-pressed="false" title="Only the pictures: no bars, no buttons, no messages">Clean picture<i></i></button>
-      <button class="switch" data-order="messages" aria-pressed="false" title="Short messages in the game when something is switched">Messages<i></i></button>
-      <button class="switch" data-option="guide" aria-pressed="false" title="In the game: the page with the setups and looks opens by itself at the next start">Start page<i></i></button>
+      <button class="switch" data-order="clean" aria-pressed="false" title="Only the pictures: no buttons, no names, no messages">Clean picture<i></i></button>
+      <button class="switch" id="follow" aria-pressed="false" title="The sound always comes from the selected view">Sound follows the selected view<i></i></button>
+    </aside>
+    <aside class="live" data-on="cameras" hidden>
+      <h2>Saved cameras</h2>
+      <p id="no-cameras">Press Free camera, fly to the spot in the game, then save it here.</p>
+      <div id="camera-list"></div>
+      <button class="keep wide" title="Saves the place where the camera of the selected view is now"><span class="icon" data-icon="plus"></span><span>Save camera</span></button>
     </aside>
   </div>
   <div class="page" data-on="overlay" hidden>
-    <section class="live" aria-label="What a small window shows">
+    <section class="live" aria-label="What a view shows">
+      <div class="choice" id="scope" role="group" aria-label="These visuals are for"></div>
       <div class="choice" id="styles" role="group" aria-label="Ready-made looks"></div>
       <div id="scene">
         <div id="small">
-          <div id="title"><span class="icon" data-icon="west"></span><span class="names"><bdi class="hero"></bdi> <bdi class="called"></bdi></span><span class="icon" data-icon="east"></span><span class="icon" data-icon="swap"></span><span class="icon" data-icon="eye"></span><span class="icon" data-icon="diagonal"></span><span class="icon" data-icon="gear"></span><span class="icon" data-icon="cross"></span></div>
           <svg id="hud" viewBox="0 0 1280 720" aria-hidden="true">
-            <g data-part="name"><title>Names of hero and player</title><rect class="hit" x="10" y="8" width="330" height="56" rx="8"/><g class="drawing" id="draw-name"><text x="20" y="48"><tspan class="hero"></tspan><tspan class="called" dx="12"></tspan></text></g></g>
+            <g data-part="name"><title>Names of hero and player</title><rect class="hit" x="10" y="8" width="330" height="56" rx="8"/><g class="drawing" id="draw-name"></g></g>
             <g data-part="health"><title>Health</title><rect class="hit" x="286" y="384" width="164" height="236" rx="8"/><g class="drawing" id="draw-health"><rect x="310" y="400" width="46" height="210" fill="#fbdca0" stroke="#10130d" stroke-width="4" transform="rotate(-12 333 505)"/><text x="450" y="452" text-anchor="end">1240</text></g></g>
             <g data-part="level"><title>Level</title><rect class="hit" x="8" y="524" width="72" height="72" rx="8"/><g class="drawing" id="draw-level"><circle cx="44" cy="560" r="29" fill="#10130d" stroke="#69e799" stroke-width="5"/><text x="44" y="572" text-anchor="middle" class="small">18</text></g></g>
             <g data-part="souls"><title>Souls; live: net worth</title><rect class="hit" x="86" y="534" width="140" height="58" rx="8"/><g class="drawing" id="draw-souls"><image data-href="/art/part/soul" x="90" y="540" width="40" height="48"/><text x="136" y="578" fill="#99ffd6">850</text></g></g>
             <g data-part="abilities"><title>Abilities with their cooldowns</title><rect class="hit" x="506" y="592" width="408" height="108" rx="8"/><g class="drawing" id="draw-abilities"><circle cx="560" cy="646" r="44" fill="#ffefd7"/><image data-href="/art/part/dagger" x="528" y="614" width="64" height="64" class="dark"/><circle cx="660" cy="646" r="44" fill="#ffefd7"/><image data-href="/art/part/smoke" x="628" y="614" width="64" height="64" class="dark"/><circle cx="760" cy="646" r="44" fill="#ffefd7"/><image data-href="/art/part/fixation" x="728" y="614" width="64" height="64" class="dark"/><circle cx="860" cy="646" r="44" fill="#ffefd7"/><image data-href="/art/part/flurry" x="828" y="614" width="64" height="64" class="dark"/></g></g>
+            <g data-part="nameabove"><title>Player and team above the abilities</title><rect class="hit" x="560" y="558" width="300" height="32" rx="8"/><g class="drawing" id="draw-nameabove"><text x="710" y="581" text-anchor="middle"><tspan class="called">Player</tspan> <tspan class="club-name"></tspan></text></g></g>
             <g data-part="activeitems"><title>Active items with their cooldowns</title><rect class="hit" x="1126" y="599" width="142" height="76" rx="8"/><g class="drawing" id="draw-activeitems"><circle cx="1164" cy="637" r="30" fill="#5c8a1e"/><image data-href="/art/part/strike" x="1144" y="617" width="40" height="40"/><circle cx="1230" cy="637" r="30" fill="#8050b0"/><image data-href="/art/part/recharge" x="1210" y="617" width="40" height="40"/></g></g>
             <g data-part="passiveitems"><title>Passive items while they cool down</title><rect class="hit" x="450" y="429" width="134" height="76" rx="8"/><g class="drawing" id="draw-passiveitems"><circle cx="483" cy="467" r="30" fill="#5c8a1e"/><image data-href="/art/part/booster" x="463" y="447" width="40" height="40"/><circle cx="549" cy="467" r="30" fill="#8050b0"/><image data-href="/art/part/charge" x="529" y="447" width="40" height="40"/></g></g>
             <g data-part="items"><title>All items</title><rect class="hit" x="6" y="604" width="212" height="108" rx="8"/><g class="drawing" id="draw-items"><rect x="11" y="611" width="44" height="44" rx="4" fill="#b87018"/><image data-href="/art/part/weaponry" x="15" y="615" width="36" height="36"/><rect x="61" y="611" width="44" height="44" rx="4" fill="#b87018"/><image data-href="/art/part/cannon" x="65" y="615" width="36" height="36"/><rect x="111" y="611" width="44" height="44" rx="4" fill="#5c8a1e"/><image data-href="/art/part/booster" x="115" y="615" width="36" height="36"/><rect x="161" y="611" width="44" height="44" rx="4" fill="#5c8a1e"/><image data-href="/art/part/armor" x="165" y="615" width="36" height="36"/><rect x="11" y="661" width="44" height="44" rx="4" fill="#5c8a1e"/><image data-href="/art/part/strike" x="15" y="665" width="36" height="36"/><rect x="61" y="661" width="44" height="44" rx="4" fill="#8050b0"/><image data-href="/art/part/charge" x="65" y="665" width="36" height="36"/><rect x="111" y="661" width="44" height="44" rx="4" fill="#8050b0"/><image data-href="/art/part/tech" x="115" y="665" width="36" height="36"/><rect x="161" y="661" width="44" height="44" rx="4" fill="#8050b0"/><image data-href="/art/part/recharge" x="165" y="665" width="36" height="36"/></g></g>
@@ -304,26 +372,26 @@ details p { max-width: 74ch; margin-bottom: 10px; }
             <g data-part="crosshair"><title>Crosshair and ammunition</title><rect class="hit" x="592" y="330" width="96" height="56" rx="8"/><rect class="hit" x="616" y="418" width="48" height="20" rx="8"/><g class="drawing" id="draw-crosshair"><path d="M640 340v12M640 368v12M620 360h12M648 360h12" stroke="#ffefd7" stroke-width="3"/><circle cx="640" cy="360" r="2.5"/></g><g class="drawing" id="draw-ammunition"><text x="640" y="437" text-anchor="middle" class="little">25</text></g></g>
             <g data-part="stamina"><title>Stamina</title><rect class="hit" x="590" y="387" width="100" height="30" rx="8"/><g class="drawing" id="draw-stamina"><path d="M600.2 393.4A52 52 0 0 0 622.2 408.9M626.5 410.2A52 52 0 0 0 653.5 410.2M657.8 408.9A52 52 0 0 0 679.8 393.4" fill="none" stroke="#ffefd7" stroke-width="7"/></g></g>
             <g data-part="casts"><title>Cast bars and effect texts</title><rect class="hit" x="588" y="500" width="152" height="50" rx="8"/><g class="drawing" id="draw-casts"><text x="640" y="528" text-anchor="middle" class="little">PETRIFIED</text><path d="M545 536h190v8h-190z" opacity=".3"/><path d="M545 536h114v8h-114z"/></g></g>
-            <g data-part="status"><title>Time to the respawn</title><rect class="hit" x="540" y="22" width="200" height="62" rx="8"/><g class="drawing" id="draw-status"><rect x="548" y="28" width="184" height="50" fill="#10130d" opacity=".75"/><text x="640" y="67" text-anchor="middle">DEAD 24</text></g></g>
+            <g data-part="status"><title>Time to the respawn</title><rect class="hit" x="540" y="76" width="200" height="62" rx="8"/><g class="drawing" id="draw-status"><rect x="548" y="82" width="184" height="50" fill="#10130d" opacity=".75"/><text x="640" y="121" text-anchor="middle">DEAD 24</text></g></g>
           </svg>
-          <div id="inside"><span class="names"><bdi class="hero"></bdi> <bdi class="called"></bdi></span><span class="tools"><span class="icon" data-icon="swap"></span><span class="icon" data-icon="eye"></span><span class="icon" data-icon="diagonal"></span><span class="icon" data-icon="gear"></span><span class="icon" data-icon="cross"></span></span><span class="caps"><kbd>,</kbd><span class="icon" data-icon="west"></span><kbd>.</kbd><span class="icon" data-icon="east"></span><kbd>X</kbd><span class="icon" data-icon="swap"></span><kbd>F</kbd><span class="icon" data-icon="eye"></span><kbd>O</kbd><span class="icon" data-icon="gear"></span></span></div>
+          <div id="inside"><span class="names"><bdi class="hero"></bdi> <bdi class="called"></bdi> <img class="club-logo" alt="" hidden><bdi class="club-name"></bdi></span></div>
         </div>
       </div>
       <div id="frame">
-        <div class="field"><button class="switch" data-option="border" aria-pressed="false" title="Border around small windows">Border<i></i></button><label class="range"><input type="range" data-range="border" min="0" max="8" value="0" aria-label="Border"><output data-unit="px"></output></label><div class="colors" role="group" aria-label="Border colour" data-colors="bordercolor"><label class="color own" title="Any colour"><span class="icon" data-icon="plus">+</span><input type="color" data-pick="bordercolor" aria-label="Border colour: any"></label></div></div>
-        <div class="field"><button class="switch" data-option="corners" aria-pressed="false" title="Rounded corners of small windows">Rounded corners<i></i></button><label class="range"><input type="range" data-range="corners" min="0" max="24" value="0" aria-label="Rounded corners"><output data-unit="px"></output></label></div>
-        <div class="field"><button class="switch" data-option="shadow" aria-pressed="false" title="Shadow around small windows">Shadow<i></i></button><div class="pair"><label class="range"><input type="range" data-range="shadow" min="0" max="48" value="0" aria-label="Shadow"><output data-unit="px"></output></label><label class="range"><input type="range" data-range="shadowstrength" min="0" max="100" value="0" aria-label="Shadow strength"><output data-unit="%"></output></label></div><div class="colors" role="group" aria-label="Shadow colour" data-colors="shadowcolor"><label class="color own" title="Any colour"><span class="icon" data-icon="plus">+</span><input type="color" data-pick="shadowcolor" aria-label="Shadow colour: any"></label></div></div>
+        <div class="field"><button class="switch" data-option="border" aria-pressed="false" title="Border around the views, in a split screen from 2 px"><span>Border</span><i></i></button><label class="range"><input type="range" data-range="border" min="0" max="8" value="0" aria-label="Border"><output data-unit="px"></output></label><div class="colors" role="group" aria-label="Border colour" data-colors="bordercolor"><label class="color own" title="Any colour"><span class="icon" data-icon="plus">+</span><input type="color" data-pick="bordercolor" aria-label="Border colour: any"></label></div></div>
+        <div class="field" id="shadow"><button class="switch" data-option="shadow" aria-pressed="false" title="Shadow around small windows"><span>Shadow</span><i></i></button></div>
       </div>
-      <p id="in-split" hidden>Only around small windows, not in a split screen.</p>
     </section>
     <aside class="live">
       <button class="switch head" data-option="hud" aria-pressed="false" title="The small HUD of the player in each view"><span>Small HUD</span><i></i></button>
       <div id="parts" role="group" aria-label="Parts of the overlay">
         <button class="part" data-option="name" aria-pressed="false" title="Names of hero and player"><svg viewBox="0 0 110 56" aria-hidden="true"><g class="drawing"><text x="55" y="40" text-anchor="middle"><tspan class="hero">Haze</tspan></text></g></svg><span>Name</span><i></i></button>
+        <button class="part" data-option="team" aria-pressed="false" title="Logo and name of the team with the name of its player"><svg viewBox="0 0 110 56" aria-hidden="true"><g class="drawing" fill="#d4870c"><circle cx="20" cy="29" r="13"/><text x="40" y="38" class="called">Team</text></g></svg><span>Team</span><i></i></button>
         <button class="part" data-option="health" aria-pressed="false" title="Health"><svg viewBox="286 384 172 236" aria-hidden="true"><use href="#draw-health"/></svg><span>Health</span><i></i></button>
         <button class="part" data-option="level" aria-pressed="false" title="Level"><svg viewBox="8 524 72 72" aria-hidden="true"><use href="#draw-level"/></svg><span>Level</span><i></i></button>
         <button class="part" data-option="souls" aria-pressed="false" title="Souls; live: net worth"><svg viewBox="86 534 140 58" aria-hidden="true"><use href="#draw-souls"/></svg><span>Souls</span><i></i></button>
         <button class="part" data-option="abilities" aria-pressed="false" title="Abilities with their cooldowns"><svg viewBox="506 592 408 108" aria-hidden="true"><use href="#draw-abilities"/></svg><span>Abilities</span><i></i></button>
+        <button class="part" data-option="nameabove" aria-pressed="false" title="Player and team above the abilities"><svg viewBox="0 0 120 58" aria-hidden="true"><g class="drawing"><text x="60" y="24" text-anchor="middle">Name</text><circle cx="21" cy="46" r="11"/><circle cx="47" cy="46" r="11"/><circle cx="73" cy="46" r="11"/><circle cx="99" cy="46" r="11"/></g></svg><span>Player</span><i></i></button>
         <button class="part" data-option="activeitems" aria-pressed="false" title="Active items with their cooldowns"><svg viewBox="1126 599 142 76" aria-hidden="true"><use href="#draw-activeitems"/></svg><span>Actives</span><i></i></button>
         <button class="part" data-option="passiveitems" aria-pressed="false" title="Passive items while they cool down"><svg viewBox="446 429 140 76" aria-hidden="true"><use href="#draw-passiveitems"/></svg><span>Passives</span><i></i></button>
         <button class="part" data-option="items" aria-pressed="false" title="All items"><svg viewBox="6 604 212 108" aria-hidden="true"><use href="#draw-items"/></svg><span>Items</span><i></i></button>
@@ -331,38 +399,76 @@ details p { max-width: 74ch; margin-bottom: 10px; }
         <button class="part" data-option="crosshair" aria-pressed="false" title="Crosshair and ammunition"><svg viewBox="614 330 100 60" aria-hidden="true"><use href="#draw-crosshair"/><use href="#draw-ammunition" x="46" y="-68"/></svg><span>Crosshair</span><i></i></button>
         <button class="part" data-option="stamina" aria-pressed="false" title="Stamina"><svg viewBox="585 376 110 50" aria-hidden="true"><use href="#draw-stamina"/></svg><span>Stamina</span><i></i></button>
         <button class="part" data-option="casts" aria-pressed="false" title="Cast bars and effect texts"><svg viewBox="574 502 132 46" aria-hidden="true"><use href="#draw-casts"/></svg><span>Casts</span><i></i></button>
-        <button class="part" data-option="status" aria-pressed="false" title="Time to the respawn"><svg viewBox="540 22 200 62" aria-hidden="true"><use href="#draw-status"/></svg><span>Respawn</span><i></i></button>
+        <button class="part" data-option="status" aria-pressed="false" title="Time to the respawn"><svg viewBox="540 76 200 62" aria-hidden="true"><use href="#draw-status"/></svg><span>Respawn</span><i></i></button>
       </div>
-      <h2>Title bar</h2>
-      <div class="choice" role="group" aria-label="Title bar"><button data-option="bar" data-value="always" aria-pressed="false">Always</button><button data-option="bar" data-value="hover" aria-pressed="false">On hover</button><button data-option="bar" data-value="inside" aria-pressed="false">Inside</button><button data-option="bar" data-value="never" aria-pressed="false">Never</button></div>
-      <div id="within">
-      <div class="choice" role="group" aria-label="Inside the picture"><button data-option="inside" data-value="both" aria-pressed="false">Both</button><button data-option="inside" data-value="name" aria-pressed="false">Name</button><button data-option="inside" data-value="controls" aria-pressed="false">Controls</button></div>
-      <div class="choice" role="group" aria-label="Corner"><button data-option="insidecorner" data-value="outer" aria-pressed="false">Outer corner</button><button data-option="insidecorner" data-value="left" aria-pressed="false">Left</button><button data-option="insidecorner" data-value="right" aria-pressed="false">Right</button></div>
-      <div class="choice" role="group" aria-label="Controls inside"><button data-option="insidecontrols" data-value="buttons" aria-pressed="false">Buttons</button><button data-option="insidecontrols" data-value="keys" aria-pressed="false">Keys</button></div>
+      <div id="spectator">
+        <h2>Spectator box</h2>
+        <div class="choice" role="group" aria-label="Spectator box"><button data-option="box" data-value="game" aria-pressed="false" title="The one of the game">Game</button><button data-option="box" data-value="own" aria-pressed="false" title="The one of Multiwatch">Own</button><button data-option="box" data-value="hidden" aria-pressed="false">Hidden</button></div>
+        <button class="switch" data-option="objectives" aria-pressed="false" title="The game's health bars of attacked objectives and the mid boss, over the views"><span>Objective bars in split screen</span><i></i></button>
       </div>
-      <h2>Portrait buttons</h2>
-      <div class="choice" role="group" aria-label="Portrait buttons"><button data-option="buttons" data-value="always" aria-pressed="false">Always</button><button data-option="buttons" data-value="pointer" aria-pressed="false" title="While the pointer is there">Pointer</button><button data-option="buttons" data-value="ctrl" aria-pressed="false" title="While Ctrl is held">Ctrl</button><button data-option="buttons" data-value="never" aria-pressed="false">Never</button></div>
-      <h2>Spectator box</h2>
-      <div class="choice" role="group" aria-label="Spectator box"><button data-option="box" data-value="game" aria-pressed="false" title="The one of the game">Game</button><button data-option="box" data-value="own" aria-pressed="false" title="The one of Multiwatch">Own</button><button data-option="box" data-value="hidden" aria-pressed="false">Hidden</button></div>
+      <button id="reset" hidden></button>
+    </aside>
+  </div>
+  <div class="page" data-on="teams" hidden>
+    <section class="live" aria-label="Names and logos of the teams">
+      <div id="teams">
+        <div class="club" data-team="0">
+          <label><bdi class="game">The Hidden King</bdi><input type="text" data-rename="team 1" maxlength="24" autocomplete="off" spellcheck="false" placeholder="Team name"></label>
+          <div class="crests" role="group" aria-label="Logo: The Hidden King">
+            <button class="crest none" data-order="logo 1" aria-pressed="false" title="No logo"><span class="icon" data-icon="cross">None</span></button>
+            <label class="crest add" title="Add a logo: PNG, JPEG or WebP"><span class="icon" data-icon="plus"></span><input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Add a logo"></label>
+          </div>
+        </div>
+        <button id="exchange" data-order="teams swap" title="Swap: the two teams exchange names and logos"><span class="icon" data-icon="swap">Swap</span></button>
+        <div class="club" data-team="1">
+          <label><bdi class="game">The Archmother</bdi><input type="text" data-rename="team 2" maxlength="24" autocomplete="off" spellcheck="false" placeholder="Team name"></label>
+          <div class="crests" role="group" aria-label="Logo: The Archmother">
+            <button class="crest none" data-order="logo 2" aria-pressed="false" title="No logo"><span class="icon" data-icon="cross">None</span></button>
+            <label class="crest add" title="Add a logo: PNG, JPEG or WebP"><span class="icon" data-icon="plus"></span><input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Add a logo"></label>
+          </div>
+        </div>
+      </div>
+    </section>
+    <aside class="live">
+      <h2>Team names</h2>
+      <div class="choice" role="group" aria-label="Team names"><button data-option="teamnames" data-value="below" aria-pressed="false" title="Where the game names the team: its own name stays, yours is below it">Below</button><button data-option="teamnames" data-value="instead" aria-pressed="false" title="Where the game names the team: your name takes the place of its own">Instead</button><button data-option="teamnames" data-value="off" aria-pressed="false">Off</button></div>
+      <button class="switch" data-option="teamlogos" aria-pressed="false" title="The logos of the teams">Logos<i></i></button>
+    </aside>
+  </div>
+  <div class="page plain" data-on="settings" hidden>
+    <aside class="live">
+      <button class="switch" data-option="buttons" aria-pressed="false" title="In the game: buttons below the portraits, while the pointer is there">Portrait buttons<i></i></button>
+      <button class="switch" data-order="messages" aria-pressed="false" title="Short messages in the game when something is switched">Messages<i></i></button>
+      <button class="switch" data-option="guide" aria-pressed="false" title="In the game: the page with the scenes and looks opens by itself at the next start">Start page<i></i></button>
     </aside>
   </div>
   <details>
     <summary>Stream Deck addresses</summary>
     <p>Opening an address does the same as pressing its button here. On a Stream Deck, use the “Website” action and let it open in the background.</p>
-    <p data-on="views">The number at the end can be changed. Views: 0 is the main view, 1 to 5 are the extra views. Players: 1 to 12, from left to right.</p>
+    <p data-on="scenes cameras">The number at the end can be changed. Views: 0 is the main view, 1 to 5 are views 2 to 6. Players: 1 to 12, from left to right.</p>
     <p data-on="overlay" hidden>Each part switches on and off. With /on or /off at the end it always does the same. Numbers and colours can be changed.</p>
+    <p data-on="teams" hidden>One button is enough when the teams change sides.</p>
     <p id="key">On other devices, put ?key= and the password at the end of the address.</p>
-    <div class="lists" data-on="views"><div id="setup-addresses"></div><div id="addresses"></div></div>
+    <div class="lists" data-on="scenes"><div id="setup-addresses"></div><div id="addresses"></div></div>
+    <div class="lists" data-on="cameras" hidden><div id="camera-addresses"></div><div id="spot-addresses"></div></div>
     <div class="lists" data-on="overlay" hidden><div id="style-addresses"></div><div id="overlay-addresses"></div></div>
+    <div class="lists" data-on="teams" hidden><div id="team-addresses"></div></div>
+    <div class="lists" data-on="settings" hidden><div id="setting-addresses"></div></div>
   </details>
+  <p id="notice">Observer version of Deadlock: a changed game file shows spectators several views. In a player slot it does nothing.</p>
 </main>
 
+<template id="a-crest"><button class="crest" aria-pressed="false"><img class="logo" alt=""></button></template>
 <template id="a-color"><button class="color" aria-pressed="false"></button></template>
 <template id="a-style"><button aria-pressed="false"></button></template>
 <template id="a-setup"><button class="setup" aria-pressed="false"><svg class="plan" viewBox="0 0 240 135" aria-hidden="true"></svg><span class="words"><bdi class="name"></bdi><bdi class="key"></bdi></span></button></template>
 <template id="a-view"><button class="view" aria-pressed="false" hidden><img class="card" alt=""><img class="sign" alt=""><bdi class="hero"></bdi><span class="signs"><span class="chip"></span><span class="icon" data-icon="sound">Sound</span><span class="icon" data-icon="camera">Free camera</span></span></button></template>
 <template id="a-player"><button class="player" aria-pressed="false"><span class="coin"><img class="face" alt=""><bdi class="hero"></bdi><span class="chip"></span></span><bdi class="name"></bdi></button></template>
 <template id="an-address"><div class="address"><div><bdi></bdi><code></code></div><button><span class="icon copy" data-icon="copy">Copy</span><span class="icon done" data-icon="check">Copied</span></button></div></template>
+<template id="a-scope"><button aria-pressed="false"></button></template>
+<template id="a-source"><label class="source"><span class="chip"></span><select></select></label></template>
+<template id="a-spot"><button class="spot" aria-pressed="false"><span class="chip"></span><bdi></bdi></button></template>
+<template id="a-camera"><div class="line camera"><button class="number" aria-pressed="false"><span class="chip"></span></button><input type="text" maxlength="24" autocomplete="off" spellcheck="false"><bdi class="key"></bdi><button class="here"><span class="icon" data-icon="camera">Put here</span></button><button class="remove"><span class="icon" data-icon="cross">Delete</span></button></div></template>
 
 <script>
 'use strict';
@@ -381,8 +487,8 @@ const whole = (value, most) => Number.isInteger(value) && value >= 0 && value <=
 const place = values => [0, 1, 2, 3].map(i => Math.min(240, Math.max(0, Number(values[i]) || 0)));         // x y w h in 1/240
 
 const side = player => player.team === 0 || player.team === 1 ? player.team : player.n > 6 ? 1 : 0;
-const viewName = k => k ? `extra view ${k}` : 'main view';
-const chip = k => k ? String(k) : 'Main';
+const viewName = k => k ? `view ${k + 1}` : 'main view';              // people count the main view as number 1, orders and addresses count from 0
+const chip = k => String(k + 1);
 const NOTHING = 'Waiting for a match to watch';
 let state = {}, selected = 0, heroes = new Map();                       // heroes: plain name -> [the hero's short name, colour, name]
 
@@ -399,7 +505,10 @@ function draw(button, kind, hero) {
   else picture.removeAttribute('src');
 }
 
-document.addEventListener('load', ({target}) => { if (target instanceof HTMLImageElement) flag(target.closest('button'), 'data-' + target.className, true); }, true);
+document.addEventListener('load', ({target}) => {
+  const button = target instanceof HTMLImageElement && target.closest('button');
+  if (button) flag(button, 'data-' + target.className, true);
+}, true);
 
 /** the first `count` children made from this template; there are more after a while, the others are hidden */
 function row(parent, template, count, last = null) {
@@ -409,15 +518,25 @@ function row(parent, template, count, last = null) {
   return all.slice(0, count);
 }
 
+/** the field for a name; while someone types it stays with what it belongs to */
+function rename(field, words, name, placeholder) {
+  if (document.activeElement === field || 'busy' in field.dataset) return;
+  mark(field, 'data-rename', words);
+  put(field, 'placeholder', placeholder);
+  put(field, 'value', text(name));
+}
+
 function showSetups() {
-  const setups = list(state.setups, 12), chosen = whole(state.setup, 12);
+  const setups = list(state.setups, 12), chosen = whole(state.setup, setups.length), changed = state.changed === true;
   row($('setups'), 'a-setup', setups.length, $('save')).forEach((button, i) => {
-    const {name, key, views} = setups[i], [drawing, words] = button.children, number = i + 1;
-    put(words.children[0], 'textContent', text(name) || `Setup ${number}`);
+    const {name, key, views} = setups[i], [drawing, words] = button.children, number = i + 1, mine = number === chosen && changed;
+    put(words.children[0], 'textContent', text(name) || `Scene ${number}`);
     put(words.children[1], 'textContent', text(key));
     put(words.children[1], 'hidden', !text(key));
-    mark(button, 'aria-label', `Setup ${number}: ${text(name)}${text(key) && `, key ${text(key)}`}`);
+    mark(button, 'aria-label', `Scene ${number}: ${text(name)}${text(key) && `, key ${text(key)}`}${mine ? ', changed' : ''}`);
+    mark(button, 'title', mine ? 'Changed since it was saved. Press it to have it as it was' : '');
     mark(button, 'aria-pressed', number === chosen);
+    flag(button, 'data-changed', mine);
     mark(button, 'data-order', `setup ${number}`);
     const places = JSON.stringify(list(views, 6));
     if (drawing.places === places) return;
@@ -429,7 +548,32 @@ function showSetups() {
     }));
   });
   mark($('save'), 'aria-disabled', setups.length >= 12);
-  row($('setup-addresses'), 'an-address', setups.length).forEach((line, i) => address(line, `Setup ${i + 1}: ${text(setups[i].name)}`, `setup ${i + 1}`));
+  put($('this-scene'), 'hidden', !chosen);
+  if (chosen) {
+    rename($('scene-name'), `setupname ${chosen}`, setups[chosen - 1].name, `Scene ${chosen}`);
+    mark($('update'), 'data-order', `setup update ${chosen}`);
+    mark($('update'), 'aria-disabled', !changed);
+    mark($('remove'), 'data-order', `setup delete ${chosen}`);
+  }
+  row($('setup-addresses'), 'an-address', setups.length).forEach((line, i) => address(line, `Scene ${i + 1}: ${text(setups[i].name)}`, `setup ${i + 1}`));
+}
+
+/** what each view of the scene in use starts with: any player, always the same one or a saved camera */
+function showSources(players) {
+  const {sources} = Object(list(state.setups, 12)[whole(state.setup, 12) - 1]), starts = Array.isArray(sources) ? sources.slice(0, 6).map(text) : [];
+  const seats = Array.from({length: 12}, (_, i) => [String(i + 1), [heroOf(players.get(i + 1) || {}), text(Object(players.get(i + 1)).name)].filter(Boolean).join(', ') || `Player ${i + 1}`]);
+  const choices = [['0', 'Any player'], ...seats, ...cameras().map(({n, name}) => ['c' + n, cameraName(n, name)])];
+  row($('sources'), 'a-source', starts.length).forEach((line, k) => {
+    const [number, field] = line.children, all = choices.some(([value]) => value === starts[k]) ? choices : [...choices, [starts[k], 'Free camera']], words = JSON.stringify(all);
+    put(number, 'textContent', chip(k));
+    mark(field, 'data-source', k);
+    mark(field, 'aria-label', `View ${k + 1} starts with`);
+    if (field.words !== words) {
+      field.words = words;
+      field.replaceChildren(...all.map(([value, label]) => new Option(label, value)));
+    }
+    if (!('busy' in field.dataset)) put(field, 'value', starts[k]);
+  });
 }
 
 const sizes = new ResizeObserver(changes => changes.forEach(({target}) => flag(target, 'data-small', target.offsetHeight < 48)));
@@ -449,28 +593,76 @@ function showScreen(players) {
     const view = shown.get(k);
     put(button, 'hidden', !view);
     if (!view) return;
-    const at = place([view.x, view.y, view.w, view.h]).map(value => value / 2.4 + '%'), player = players.get(view.player) || {};
+    const at = place([view.x, view.y, view.w, view.h]).map(value => value / 2.4 + '%'), spot = spotOf(view), player = !spot && players.get(view.player) || {};
     if (button.at !== at.join()) [button.style.left, button.style.top, button.style.width, button.style.height] = at;
     button.at = at.join();
-    const hero = heroOf(player) || (view.free ? 'Free camera' : 'Nobody'), [sound, camera] = button.querySelectorAll('.icon'), [name, colour = ''] = known(player);
+    const hero = spot || heroOf(player) || (view.free ? 'Free camera' : 'Nobody'), [sound, camera] = button.querySelectorAll('.icon'), [name, colour = ''] = known(player);
     put(button.querySelector('.hero'), 'textContent', hero);
     draw(button, 'card', name);
     draw(button, 'sign', name);
     if (button.colour !== colour) button.style.setProperty('--hero', button.colour = colour);
     flag(button, 'data-dead', player.dead === true);
     flag(sound, 'hidden', state.sound !== k);
-    flag(camera, 'hidden', !view.free);
+    flag(camera, 'hidden', !view.free && !spot);
     mark(button, 'aria-pressed', k === selected);
-    mark(button, 'aria-label', `${hero}, ${viewName(k)}${state.sound === k ? ', with sound' : ''}${view.free ? ', free camera' : ''}`);
+    mark(button, 'aria-label', `${hero}, ${viewName(k)}${state.sound === k ? ', with sound' : ''}${view.free && !spot ? ', free camera' : ''}`);
   });
-  const view = shown.get(selected);
+  const view = shown.get(selected), layout = state.split !== true ? 'windows' : state.larger === true ? 'main' : 'equal', follows = state.sound_active === true;
   put($('nothing'), 'hidden', shown.size > 0 || !live || state.blocked === true);        // the line at the top says why
-  mark($('free'), 'aria-pressed', !!view && !!view.free);
+  mark($('free'), 'aria-pressed', !!view && !!view.free && !spotOf(view));
   mark($('hear'), 'aria-pressed', shown.size > 0 && state.sound === selected);
   mark($('make'), 'aria-disabled', selected === 0);
   mark($('close'), 'aria-disabled', selected === 0);
-  mark($('add'), 'aria-disabled', shown.size >= (whole(state.max, 6) || 6));
+  for (const button of $('layout').children) mark(button, 'aria-pressed', shown.size > 0 && button.dataset.order === `layout ${layout}`);
+  put($('count'), 'textContent', String(Math.max(1, shown.size)));
+  mark($('fewer'), 'data-order', `views ${Math.max(0, shown.size - 2)}`);                // the order counts the views besides the main one
+  mark($('fewer'), 'aria-disabled', shown.size < 2);
+  mark($('more'), 'data-order', `views ${Math.min(5, shown.size)}`);
+  mark($('more'), 'aria-disabled', shown.size >= (whole(state.max, 6) || 6));
+  mark($('follow'), 'aria-pressed', follows);
+  mark($('follow'), 'data-order', follows ? `sound ${selected}` : 'sound active');
   return shown;
+}
+
+// ---- saved cameras: places on the map that a view can show instead of a player
+
+const cameras = () => list(state.cameras, 24).filter(({n}) => whole(n, 24)), cameraName = (n, name) => text(name) || `Camera ${n}`;
+const spotOf = view => { const at = whole(view.camera, 24), saved = at && cameras().find(({n}) => n === at); return saved ? cameraName(at, saved.name) : ''; };
+const label = (button, words) => { mark(button, 'aria-label', words); mark(button, 'title', words); };
+
+function showCameras(shown) {
+  const saved = cameras(), at = whole(Object(shown.get(selected)).camera, 24), full = saved.length >= 24, where = viewName(selected);
+  row($('spots'), 'a-spot', saved.length, $('spots').lastElementChild).forEach((button, i) => {
+    const {n, name} = saved[i], [number, words] = button.children;
+    put(number, 'textContent', String(n));
+    put(words, 'textContent', text(name));
+    put(words, 'hidden', !text(name));
+    mark(button, 'aria-pressed', n === at);
+    mark(button, 'data-order', `camera ${n} ${selected}`);
+    label(button, `${cameraName(n, name)} in ${where}`);
+  });
+  row($('camera-list'), 'a-camera', saved.length).forEach((line, i) => {
+    const {n, name, key} = saved[i], [go, field, keys, here, remove] = line.children;
+    put(go.firstElementChild, 'textContent', String(n));
+    mark(go, 'aria-pressed', n === at);
+    mark(go, 'data-order', `camera ${n} ${selected}`);
+    label(go, `${cameraName(n, name)} in ${where}`);
+    rename(field, `cameraname ${n}`, name, `Camera ${n}`);
+    mark(field, 'aria-label', `Name of camera ${n}`);
+    put(keys, 'textContent', text(key));
+    put(keys, 'hidden', !text(key));
+    mark(here, 'data-order', `camera update ${n} ${selected}`);
+    label(here, `Puts camera ${n} where the camera of the ${where} is now`);
+    mark(remove, 'data-order', `camera delete ${n}`);
+    label(remove, `Delete camera ${n}`);
+  });
+  put($('no-cameras'), 'hidden', saved.length > 0);
+  for (const button of document.querySelectorAll('.keep')) {
+    mark(button, 'data-order', `camera save ${selected}`);
+    mark(button, 'data-why', full ? 'There is no room for another camera.' : 'No match on the screen.');
+    mark(button, 'aria-disabled', full || !shown.size);
+  }
+  row($('camera-addresses'), 'an-address', saved.length).forEach((line, i) => address(line, `Camera ${saved[i].n}${text(saved[i].name) && `: ${text(saved[i].name)}`}`, `camera ${saved[i].n}`));
 }
 
 function showPlayers(players, shown) {
@@ -488,7 +680,7 @@ function showPlayers(players, shown) {
       put(badge, 'textContent', where.map(chip).join(' '));
       put(badge, 'hidden', !where.length);
       mark(button, 'aria-pressed', where.includes(selected));
-      mark(button, 'data-order', player ? `player ${player.n}` : '');
+      mark(button, 'data-order', player ? `player ${player.n} ${selected}` : '');
       const words = player ? [heroOf(player), text(player.name), player.dead === true && 'dead', ...where.map(k => `in ${viewName(k)}`)].filter(Boolean).join(', ') : 'No player';
       mark(button, 'aria-label', words);
       mark(button, 'title', player ? words : '');
@@ -498,7 +690,7 @@ function showPlayers(players, shown) {
 
 // ---- the overlay: every control names its option, the order for it follows from that
 
-const COLORS = ['ffefd7', '000000', '69e799', 'fbdca0', 'bdcbff', 'd73232'], TEAM = ['#fbdca0', '#bdcbff'], ALWAYS = ['name', 'status'];     // ALWAYS: shown without the small HUD too
+const COLORS = ['ffefd7', '000000', '69e799', 'd4870c', '4e76c4', 'd73232'], TEAM = ['#d4870c', '#4e76c4'], ALWAYS = ['name', 'status'];     // ALWAYS: shown without the small HUD too
 for (const group of document.querySelectorAll('[data-colors]')) {
   const option = group.dataset.colors, values = ['team', ...(option === 'bordercolor' ? ['ffefd740'] : []), ...COLORS];
   group.prepend(...values.map(value => {
@@ -511,62 +703,89 @@ for (const group of document.querySelectorAll('[data-colors]')) {
   }));
 }
 const controls = [...document.querySelectorAll('[data-option]')], drawings = [...document.querySelectorAll('[data-part]')], ranges = [...document.querySelectorAll('[data-range]')];
-for (const {dataset} of controls) dataset.order = `set ${dataset.option}` + (dataset.value ? ` ${dataset.value}` : '');
-const valueOf = option => {                                             // as the word that stands in an order
-  const value = Object(state.options)[option];
-  return value === true ? 'on' : value === false ? 'off' : text(value).toLowerCase().replace(/[^a-z0-9]/g, '');
-};
+const inLook = new Set(controls.filter(button => button.matches('[data-on=overlay] *')));
+for (const {dataset} of controls) dataset.order = `set ${dataset.option}` + (dataset.value ? ` ${dataset.value}` : '');        // those in inLook: for the scope, by showOverlay
+const word = value => value === true ? 'on' : value === false ? 'off' : text(value).toLowerCase().replace(/[^a-z0-9]/g, '');     // as it stands in an order
 
-function paint() {                                                      // from the sliders: the drawing follows the finger
-  const small = $('small'), at = Object.fromEntries(ranges.map(range => [range.dataset.range, Number(range.value)]));
-  const color = option => { const word = valueOf(option); return word === 'team' ? TEAM[small.team || 0] : /^([0-9a-f]{6}|[0-9a-f]{8})$/.test(word) ? '#' + word : '#000000'; };
+// Whose visuals the controls change: 'all' scenes, the 'scene' in use or one of its views (a number). wanted: as chosen here, also while that is not on the screen.
+let wanted = 'scene', scope = 'scene';
+const layer = which => { const {all, scene, views} = Object(state.look); return Object(which === 'all' ? all : which === 'scene' ? scene : Object(views)[which]); };       // what it has of its own
+const lookOf = which => ({...layer('all'), ...(which === 'all' ? {} : layer('scene')), ...(typeof which === 'number' ? layer(which) : {})});
+
+function showScope(shown) {
+  const scene = whole(state.setup, 12) > 0, own = scene ? [...shown.keys()].filter(k => k || state.split === true) : [];          // beside small windows the main view has the game's own HUD
+  const scopes = ['all', ...(scene ? ['scene', ...own] : [])], name = {all: 'All scenes', scene: 'This scene'};
+  scope = scopes.includes(wanted) ? wanted : scene ? 'scene' : 'all';
+  row($('scope'), 'a-scope', scopes.length).forEach((button, i) => {
+    put(button, 'textContent', name[scopes[i]] || `View ${scopes[i] + 1}`);
+    mark(button, 'data-scope', scopes[i]);
+    mark(button, 'aria-pressed', scopes[i] === scope);
+    flag(button, 'data-own', scopes[i] !== 'all' && Object.keys(layer(scopes[i])).length > 0);
+  });
+}
+
+function paint() {                                                      // from the slider: the drawing follows the finger
+  const small = $('small'), color = word(lookOf(scope).bordercolor);
   for (const range of ranges) {
     put(range.nextElementSibling, 'textContent', `${range.value} ${range.nextElementSibling.dataset.unit}`);
     range.style.setProperty('--at', `${100 * range.value / range.max}%`);
+    small.style.setProperty('--' + range.dataset.range, range.value);
   }
-  const strength = Math.round(at.shadowstrength * 2.55).toString(16).padStart(2, '0');
-  for (const [name, value] of Object.entries({border: at.border, corners: at.corners, shadow: at.shadow, 'border-color': color('bordercolor'), 'shadow-color': color('shadowcolor').slice(0, 7) + strength})) small.style.setProperty('--' + name, value);
+  small.style.setProperty('--border-color', color === 'team' ? TEAM[small.team || 0] : /^([0-9a-f]{6}|[0-9a-f]{8})$/.test(color) ? '#' + color : '#000000');
 }
 
 function showStyles() {
-  const names = list(state.styles, 6).map(text), looks = row($('styles'), 'a-style', names.length + (state.own === true ? 1 : 0));
-  looks.forEach((button, i) => {
-    const number = i < names.length ? i + 1 : 0;                          // 0: the look made by hand
-    put(button, 'textContent', number ? names[i] || `Look ${number}` : 'Yours');
-    mark(button, 'aria-pressed', number === state.style);
-    mark(button, 'data-order', `style ${number}`);
+  const names = list(state.styles, 6).map(text), now = Object(state.style), on = typeof scope === 'number' ? Object(now.views)[scope] : now[scope];
+  row($('styles'), 'a-style', names.length).forEach((button, i) => {
+    put(button, 'textContent', names[i] || `Look ${i + 1}`);
+    mark(button, 'aria-pressed', i + 1 === on);
+    mark(button, 'data-order', `style ${i + 1} ${scope}`);
   });
-  row($('style-addresses'), 'an-address', looks.length).forEach((line, i) => address(line, `Look: ${looks[i].textContent}`, looks[i].dataset.order));
+  row($('style-addresses'), 'an-address', names.length).forEach((line, i) => address(line, `This scene: ${names[i] || `look ${i + 1}`}`, `style ${i + 1} scene`));
 }
 
 function showOverlay(player) {
-  const small = $('small'), bar = state.clean === true ? 'never' : valueOf('bar') || 'always', full = valueOf('hud') !== 'off';
-  const off = part => valueOf(part) === 'off' || !full && !ALWAYS.includes(part) || part === 'name' && (state.clean === true || bar === 'always' || bar === 'inside');
+  const small = $('small'), look = lookOf(scope), options = Object(state.options), full = word(look.hud) !== 'off';
+  const own = Object.assign({}, ...(scope === 'all' ? ['scene', 0, 1, 2, 3, 4, 5] : [scope]).map(layer));       // for all scenes: where the one in use, or a view of it, does not follow
+  const off = part => word(look[part]) === 'off' || !full && !ALWAYS.includes(part) || part === 'name' && state.clean === true;
   for (const button of controls) {
-    const now = valueOf(button.dataset.option);
-    mark(button, 'aria-pressed', button.dataset.value ? now === button.dataset.value : !['', 'off', '0'].includes(now));
-    if (button.matches('.part')) flag(button, 'data-idle', !full && !ALWAYS.includes(button.dataset.option));
+    const {option, value} = button.dataset, now = word((inLook.has(button) ? look : options)[option]);
+    mark(button, 'aria-pressed', value ? now === value : !['', 'off', '0'].includes(now));
+    if (!inLook.has(button)) continue;
+    mark(button, 'data-order', `look ${scope} ${option}` + (value ? ` ${value}` : ''));
+    const its = option in own || option === 'border' && 'bordercolor' in own;
+    flag(button, 'data-own', its);
+    mark(button, 'title', !its ? '' : scope === 'all' ? 'This scene has its own' : 'Has a value of its own here');
+    if (button.matches('.part')) flag(button, 'data-idle', !full && !ALWAYS.includes(option));
   }
   for (const drawing of drawings) flag(drawing, 'data-off', off(drawing.dataset.part));
-  for (const range of ranges) if (!range.matches(':active') && !('busy' in range.dataset)) put(range, 'value', String(whole(Object(state.options)[range.dataset.range], Number(range.max))));
+  for (const range of ranges) if (!range.matches(':active') && !('busy' in range.dataset)) put(range, 'value', String(whole(look[range.dataset.range], Number(range.max))));
   for (const pick of document.querySelectorAll('[data-pick]')) {
-    const now = valueOf(pick.dataset.pick), own = /^[0-9a-f]{6,8}$/.test(now) && !controls.some(({dataset}) => dataset.option === pick.dataset.pick && dataset.value === now);
-    if (own && document.activeElement !== pick) put(pick, 'value', '#' + now.slice(0, 6));
-    flag(pick.parentElement, 'data-on-it', own);
-    pick.parentElement.style.setProperty('--dot', own ? '#' + now : 'none');
+    const now = word(look[pick.dataset.pick]), any = /^[0-9a-f]{6,8}$/.test(now) && !controls.some(({dataset}) => dataset.option === pick.dataset.pick && dataset.value === now);
+    if (any && document.activeElement !== pick) put(pick, 'value', '#' + now.slice(0, 6));
+    flag(pick.parentElement, 'data-on-it', any);
+    pick.parentElement.style.setProperty('--dot', any ? '#' + now : 'none');
   }
-  mark(small, 'data-bar', bar);
-  mark(small, 'data-inside', valueOf('inside'));
-  mark(small, 'data-corner', valueOf('insidecorner'));
-  mark(small, 'data-controls', valueOf('insidecontrols'));
-  flag(small, 'data-nameless', valueOf('name') === 'off');
-  flag($('within'), 'hidden', valueOf('bar') !== 'inside');
+  put($('spectator'), 'hidden', typeof scope === 'number');                               // they are there once, not in each view
+  flag($('spectator'), 'data-own', 'box' in own);
+  put($('reset'), 'hidden', scope === 'all' || !Object.keys(own).length);
+  put($('reset'), 'textContent', scope === 'scene' ? 'Same as all scenes' : 'Same as the scene');
+  mark($('reset'), 'data-order', `reset ${scope}`);
+  flag(small, 'data-shadow', word(look.shadow) === 'on');
+  flag(small, 'data-nameless', off('name'));
   flag(small, 'data-tile', state.split === true);
-  flag($('frame'), 'data-idle', state.split === true);
-  flag($('in-split'), 'hidden', state.split !== true);
+  flag($('shadow'), 'data-idle', state.split === true);
   small.team = player ? side(player) : 0;
-  for (const name of document.querySelectorAll('#small .hero, #draw-name .hero')) put(name, 'textContent', player && heroOf(player) || 'Haze');
-  for (const name of document.querySelectorAll('#small .called, #draw-name .called')) put(name, 'textContent', player && text(player.name) || 'Player');
+  for (const name of document.querySelectorAll('#small .hero')) put(name, 'textContent', player && heroOf(player) || 'Haze');
+  for (const name of document.querySelectorAll('#small .called, #draw-nameabove .called')) put(name, 'textContent', player && text(player.name) || 'Player');
+  const team = Object(list(state.teams, 2)[small.team]), named = word(look.team) !== 'off', logo = named && word(options.teamlogos) === 'on' ? text(team.logo) : '';
+  const title = word(options.teamnames) === 'off' ? '' : text(team.name);
+  put(document.querySelector('#draw-nameabove .club-name'), 'textContent', title || text(team.game) || 'Team');
+  put(document.querySelector('.names .club-name'), 'textContent', named ? title : '');
+  const picture = document.querySelector('.names .club-logo');
+  flag(picture, 'hidden', !logo);
+  if (logo) mark(picture, 'src', '/logos/' + logo);
+  small.style.setProperty('--team', TEAM[small.team]);
   paint();
 }
 
@@ -579,18 +798,27 @@ for (const kind of ['pointerover', 'focusin']) document.addEventListener(kind, (
 });
 
 document.addEventListener('input', ({target}) => {
-  if (!target.dataset.range) return;
-  paint();
+  const {range, pick} = target.dataset;
+  if (range || pick) target.began ||= [scope, state.setup];
+  if (range) paint();
+});
+document.addEventListener('focusout', ({target}) => {
+  if (target.type === 'text') setTimeout(() => show({live, state}));             // while it was in use it stayed with what it belonged to
 });
 document.addEventListener('change', async ({target}) => {
-  const {range, pick} = target.dataset;
-  if (pick) return order(target.parentElement, `set ${pick} ${target.value.slice(1)}`);
-  if (!range) return;
-  if (await order(target, `set ${range} ${target.value}`) && state.options) state.options[range] = Number(target.value);        // it is there before the next state
+  const {range, pick, source, rename: named} = target.dataset, [which, scene] = target.began || [scope, state.setup];
+  delete target.began;
+  if (target.type === 'file') return addLogo(target);
+  if (named) return order(target, `${named} ${hex(target.value.trim())}`.trim());
+  if (source) return order(target, `source ${source} ${target.value}`);
+  if (!range && !pick) return;
+  if (which !== 'all' && scene !== state.setup) return show({live, state});             // another scene has come up meanwhile
+  if (pick) return order(target.parentElement, `look ${which} ${pick} ${target.value.slice(1)}`);
+  if (await order(target, `look ${which} ${range} ${target.value}`)) layer(which)[range] = Number(target.value);        // it is there before the next state
   show({live, state});
 });
 
-const SWITCHES = {windows: 'windows', split: 'split', tiles: 'larger', hud: 'hud', clean: 'clean', messages: 'messages'};
+const SWITCHES = {windows: 'windows', hud: 'hud', clean: 'clean', messages: 'messages'};
 
 function show(message) {
   live = message.live === true;
@@ -598,11 +826,63 @@ function show(message) {
   const players = new Map(list(state.players, 12).filter(({n}) => whole(n, 12)).map(player => [player.n, player]));
   showSetups();
   const shown = showScreen(players);
+  showSources(players);
+  showCameras(shown);
   showPlayers(players, shown);
+  showScope(shown);
   showStyles();
-  showOverlay(players.get(whole(list(state.views, 6).map(({player}) => player)[selected], 12)));
+  showOverlay(players.get(whole(Object(shown.get(typeof scope === 'number' ? scope : selected)).player, 12)));
   for (const [order, name] of Object.entries(SWITCHES)) mark(document.querySelector(`[data-order=${order}]`), 'aria-pressed', state[name] === true);
+  showTeams();
   showStatus();
+}
+
+// ---- the names and logos of the teams
+
+const clubs = [...document.querySelectorAll('.club')], hex = words => Array.from(new TextEncoder().encode(words), byte => byte.toString(16).padStart(2, '0')).join('');
+let folder = [];                                                        // the logos beside the settings: [number, name]. The game knows those that were there when it started
+
+function showTeams() {
+  const teams = list(state.teams, 2), ready = list(state.logos, 32), fresh = folder.filter(([id]) => !ready.some(([other]) => other === id));
+  clubs.forEach((club, i) => {
+    const {name, logo, game} = Object(teams[i]), field = club.querySelector('[type=text]'), crests = club.querySelector('.crests');
+    if (text(game)) put(club.querySelector('.game'), 'textContent', text(game));
+    if (document.activeElement !== field && !('busy' in field.dataset)) put(field, 'value', text(name));
+    mark(club.querySelector('.none'), 'aria-pressed', !logo);
+    row(crests, 'a-crest', ready.length + fresh.length, crests.lastElementChild).forEach((button, k) => {
+      const [id, title] = [...ready, ...fresh][k], picture = button.firstElementChild;
+      button.dataset.order = `logo ${i + 1} ${id}`;
+      mark(button, 'aria-pressed', logo === id);
+      mark(button, 'aria-disabled', k >= ready.length);
+      put(button, 'title', k < ready.length ? text(title) : `${text(title)}: can be chosen after the next start of the game`);
+      put(picture, 'alt', text(title));
+      if (picture.getAttribute('src') !== `/logos/${id}`) picture.src = `/logos/${id}`;
+    });
+  });
+}
+
+const readFolder = () => ask('/logos/', 'GET').then(({logos}) => { folder = list(logos, 32); showTeams(); }, () => {});
+
+async function addLogo(input) {                                         // small enough for the game and without what else is in the file, such as the place of a photo
+  const [file] = input.files, canvas = document.createElement('canvas');
+  if (!file) return;
+  try {
+    const picture = await createImageBitmap(file), scale = Math.min(1, 256 / Math.max(picture.width, picture.height)), brush = canvas.getContext('2d');
+    [canvas.width, canvas.height] = [picture.width, picture.height].map(length => Math.max(1, Math.round(length * scale)));
+    brush.imageSmoothingQuality = 'high';
+    brush.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  } catch {
+    return say('This file is not a picture that can be used.');
+  } finally {
+    input.value = '';                                                   // the same file can be chosen again
+  }
+  try {
+    const answer = await ask('/logos/' + hex(file.name.replace(/\.[^.]*$/, '').slice(0, 40)), 'POST', await new Promise(done => canvas.toBlob(done, 'image/png')));
+    say(answer.ok ? 'Added. It can be chosen after the next start of the game.' : text(answer.error) || 'That did not work.', answer.ok === true);
+  } catch {
+    say('No answer. Is the game still running?');
+  }
+  readFolder();
 }
 
 // ---- pictures: with the game's list of heroes they take the place of the words
@@ -616,29 +896,29 @@ ask('/art/heroes', 'GET').then(({ok, ...names}) => {
 
 // ---- the line at the top
 
-let connected = null, live = false, said = '', saidTimer;                 // connected: null = not known yet
+let connected = null, live = false, said = '', good = false, saidTimer;   // connected: null = not known yet; good: what is said is good news
 
 function showStatus() {
   const is = connected === false ? 'off' : !connected || !live || state.blocked === true ? 'waiting' : 'on';
   mark($('status'), 'data-is', is);
   mark($('main'), 'data-is', is);
-  flag($('status'), 'data-said', !!said);
+  if (said) mark($('status'), 'data-said', good ? 'good' : ''); else flag($('status'), 'data-said', false);
   put($('words'), 'textContent', said || (connected === false ? 'Not connected' : !connected ? 'Connecting' : !live ? 'Waiting for a match' : state.blocked === true ? NOTHING : text(state.said) || 'Connected'));
 }
 
-function say(words) {
+function say(words, well = false) {
   clearTimeout(saidTimer);
-  said = words;
+  [said, good] = [words, well];
   if (words) saidTimer = setTimeout(say, 5000, '');
   showStatus();
 }
 
 // ---- orders
 
-async function ask(path, method) {
+async function ask(path, method, body) {
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 6000);
   try {
-    const answer = await fetch(path, {method, signal: stop.signal});
+    const answer = await fetch(path, {method, body, signal: stop.signal});
     return {ok: answer.ok, ...await answer.json()};
   } finally {
     clearTimeout(timer);
@@ -656,20 +936,42 @@ async function order(button, words) {
   } catch {
     say('No answer. Is the game still running?');
   }
-  setTimeout(() => { if (!--button.waiting) delete button.dataset.busy; }, 100);       // long enough to be seen
+  setTimeout(() => {                                                             // long enough to be seen
+    if (--button.waiting) return;
+    delete button.dataset.busy;
+    if (!done) show({live, state});                                              // it does not stay on the page
+  }, 100);
   return done;
 }
 
-const WHY_NOT = {make: 'This is the main view already.', close: 'The main view cannot be closed.', add: 'There is no room for another view.', save: 'There is no room for another setup.'};
+const WHY_NOT = {make: 'This is the main view already.', close: 'The main view cannot be closed.', save: 'There is no room for another scene.',
+  update: 'Nothing has changed since it was saved.', fewer: 'The main view stays.', more: 'There is no room for another view.'};
 const ACTIONS = {make: 'main', hear: 'sound', free: 'free', close: 'close'};
+
+/** deleting takes a second click on the same thing. As soon as the lists change, a number may mean another one */
+function sure(button) {
+  const thing = JSON.stringify([button.dataset.order, state.setups, state.cameras]), again = 'sure' in button.dataset && button.thing === thing;
+  clearTimeout(button.timer);
+  delete button.dataset.sure;
+  if (again) return true;
+  button.thing = thing;
+  button.dataset.sure = '';
+  button.timer = setTimeout(() => delete button.dataset.sure, 4000);
+  say('Press again to delete.');
+  return false;
+}
 
 document.addEventListener('click', event => {
   const drawn = event.target.closest('#hud [data-part]'), button = drawn ? controls.find(({dataset}) => dataset.option === drawn.dataset.part) : event.target.closest('main button');
   if (!button) return;
-  if (button.getAttribute('aria-disabled') === 'true') say(WHY_NOT[button.id]);
-  else if (ACTIONS[button.id]) order(button, `${ACTIONS[button.id]} ${selected}`);
-  else if (button.dataset.order) order(button, button.dataset.order);
-  else if (button.dataset.copy) copy(button);
+  if (button.getAttribute('aria-disabled') === 'true') say(WHY_NOT[button.id] || button.dataset.why || button.title);
+  else if (button.dataset.scope) {
+    wanted = /^\d$/.test(button.dataset.scope) ? Number(button.dataset.scope) : button.dataset.scope;
+    show({live, state});
+  } else if (ACTIONS[button.id]) order(button, `${ACTIONS[button.id]} ${selected}`);
+  else if (button.dataset.order) {
+    if (!button.matches('.remove') || sure(button)) order(button, button.dataset.order);
+  } else if (button.dataset.copy) copy(button);
 });
 
 // ---- addresses
@@ -704,17 +1006,22 @@ async function copy(button) {
   button.timer = setTimeout(() => delete button.dataset.done, 1500);
 }
 
-const ORDERS = [
-  ['Next setup', 'setup next'], ['Previous setup', 'setup previous'], ['Save what is on the screen', 'setup save'],
-  ['Windows', 'windows'], ['Split screen', 'split'], ['Main view larger', 'tiles'], ['Small HUD', 'hud'], ['Clean picture', 'clean'], ['Messages', 'messages'], ['Start page at the next start', 'set guide'], ['Add a view', 'add'],
-  ['Next player in the selected view', 'next'], ['Previous player in the selected view', 'previous'], ['Player 1 in the selected view', 'player 1'], ['Player 1 in extra view 2', 'player 1 2'],
-  ['Select extra view 1', 'select 1'], ['Make extra view 1 the main view', 'main 1'], ['Sound of the main view', 'sound 0'], ['Free camera in the main view', 'free 0'], ['Close extra view 1', 'close 1']];
-row($('addresses'), 'an-address', ORDERS.length).forEach((line, i) => address(line, ...ORDERS[i]));
-const PARTS = [
-  ...controls.filter(button => !button.matches('.color, [data-option="guide"]')).map(button => [(button.dataset.value ? button.parentElement.getAttribute('aria-label') + ': ' : '') + button.textContent.trim(), button.dataset.order]),
-  ['Border: 3 px', 'set border 3'], ['Border colour', 'set bordercolor 69e799'], ['Border colour: team', 'set bordercolor team'], ['Rounded corners: 8 px', 'set corners 8'],
-  ['Shadow: 20 px', 'set shadow 20'], ['Shadow strength: 50 %', 'set shadowstrength 50'], ['Shadow colour', 'set shadowcolor 000000'], ['Shadow colour: team', 'set shadowcolor team']];
-row($('overlay-addresses'), 'an-address', PARTS.length).forEach((line, i) => address(line, ...PARTS[i]));
+const lines = (where, all) => row($(where), 'an-address', all.length).forEach((line, i) => address(line, ...all[i]));
+const named = button => [(button.dataset.value ? button.parentElement.getAttribute('aria-label') + ': ' : '') + button.textContent.trim(), button.dataset.order];
+const scene = button => [named(button)[0], `look scene ${button.dataset.option}` + (button.dataset.value ? ` ${button.dataset.value}` : '')];
+lines('addresses', [
+  ['Next scene', 'setup next'], ['Previous scene', 'setup previous'], ['Save the scene as it is on the screen', 'setup update'], ['New scene from what is on the screen', 'setup save'],
+  ['Small windows', 'layout windows'], ['Split screen, all the same size', 'layout equal'], ['Split screen, the main view larger', 'layout main'], ['Main view and 3 more', 'views 3'],
+  ['Extra views', 'windows'], ['Small HUD', 'hud'], ['Clean picture', 'clean'],
+  ['Next player in the selected view', 'next'], ['Previous player in the selected view', 'previous'], ['Player 1 in the selected view', 'player 1'], ['Player 1 in view 3', 'player 1 2'],
+  ['Select view 2', 'select 1'], ['Make view 2 the main view', 'main 1'], ['Sound of the main view', 'sound 0'], ['Sound follows the selected view', 'sound active'],
+  ['Free camera in the main view', 'free 0'], ['Close view 2', 'close 1']]);
+lines('spot-addresses', [['Next camera', 'camera next'], ['Previous camera', 'camera previous'], ['Save a new camera', 'camera save'], ['Camera 1 in view 3', 'camera 1 2']]);
+lines('overlay-addresses', [...[...inLook].filter(button => !button.matches('.color')).map(scene),
+  ['Border: 3 px', 'look scene border 3'], ['Border colour', 'look scene bordercolor 69e799'], ['Border colour: team', 'look scene bordercolor team'],
+  ['Health in view 2 only', 'look 1 health'], ['Health in all scenes', 'look all health'], ['Same as all scenes', 'reset scene']]);
+lines('team-addresses', [['The teams exchange names and logos', 'teams swap'], ['No name for the left team', 'team 1'], ['No name for the right team', 'team 2'], ...controls.filter(button => button.matches('[data-on=teams] *')).map(named)]);
+lines('setting-addresses', [...controls.filter(button => button.matches('[data-on=settings] *')).map(named), ['Messages', 'messages']]);
 $('key').hidden = own;
 
 // ---- the connection
@@ -750,10 +1057,12 @@ setInterval(() => {                                                             
 document.addEventListener('visibilitychange', connect);
 if (location.search) history.replaceState(null, '', '/' + location.hash);              // the password does not belong on the screen
 
+const PAGES = ['scenes', 'overlay', 'cameras', 'teams', 'settings'];
 function turn() {                                                       // the pages have addresses, so that OBS can show each in a dock of its own
-  const page = location.hash === '#overlay' ? 'overlay' : 'views';
-  for (const part of document.querySelectorAll('[data-on]')) flag(part, 'hidden', part.dataset.on !== page);
+  const page = PAGES.find(name => location.hash === '#' + name) || PAGES[0];
+  for (const part of document.querySelectorAll('[data-on]')) flag(part, 'hidden', !part.dataset.on.split(' ').includes(page));
   for (const link of document.querySelectorAll('#tabs a')) if (link.hash === '#' + page) mark(link, 'aria-current', 'page'); else link.removeAttribute('aria-current');
+  if (page === 'teams') readFolder();
 }
 addEventListener('hashchange', turn);
 turn();

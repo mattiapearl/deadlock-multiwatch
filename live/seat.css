@@ -1,0 +1,6 @@
+/* Multiwatch Live: the HUD of the game whose picture is shown in a window. Everything about the match is on the main picture already, so only what
+   belongs to the watched player stays, and larger, because the picture gets smaller. seat.js needs the top bar: it stays, unseen. */
+.MwSeat { ui-scale: 150%; }
+.MwSeat #TopBar, .MwSeat #DataFeed, .MwSeat #Chat, .MwSeat #HudSubtitles { opacity: 0; }
+.MwSeat .HudCore #spectate_bar, .MwSeat .HudCore #spectator_count { visibility: collapse; }                      /* the name stands above the window */
+.MwSeat .HudCore #minimap_persp, .MwSeat HudPerfStatsBasics { visibility: collapse; }

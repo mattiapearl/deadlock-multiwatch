@@ -21,9 +21,8 @@ PARTS = {                                                                       
     'booster': 'upgrades/mods_armor/healing_booster.psd', 'armor': 'upgrades/mods_armor/advanced_armor.psd', 'strike': 'upgrades/mods_armor/phantom_strike.psd',
     'charge': 'upgrades/mods_tech/extra_charge.psd', 'tech': 'upgrades/mods_tech/advanced_tech.psd', 'recharge': 'upgrades/mods_tech/rapid_recharge.psd',
     'rejuvenator': 'hud/icons/rejuvenator.svg', 'powerup': 'hud/icons/powerup_gun.svg',
-    'west': 'icons/arrow_west.svg', 'east': 'icons/arrow_east.svg', 'swap': 'hud/zipline/icon_swap_request.svg', 'eye': 'icons/icon_eye.svg',
-    'diagonal': 'icons/arrow_diagonal.svg', 'gear': 'icons/icon_gear.svg'}
-FONTS = {'pulp': 'valvepulp-bold.ttf', 'radiance': 'radiance-regular.otf', 'radiance-bold': 'radiance-semibold.otf'}
+    'swap': 'hud/zipline/icon_swap_request.svg'}
+FONTS = {'pulp': 'valvepulp-bold.ttf', 'radiance': 'radiance-regular.otf', 'radiance-bold': 'radiance-semibold.otf', 'oracle': 'valveoracle-semibold.ttf'}
 HERO = {'face': 'm_strIconImageSmall', 'card': 'm_strIconHeroCard', 'sign': 'm_strLogoImageEnglish'}
 
 

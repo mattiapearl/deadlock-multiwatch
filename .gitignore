@@ -1,5 +1,11 @@
 game/
 game-test/
+game-test2/
+game-main/
+game-seat/
+game-lobby/
+logos/
+live.json
 build/
 __pycache__/
 .pytest_cache/

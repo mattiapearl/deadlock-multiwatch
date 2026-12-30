@@ -2,14 +2,14 @@
    a made-up map, with "distance" how far it reaches, with "numbers" whose damage numbers a window collects, with "two" the same with two windows,
    with "pictures" whose player a panel sees that the game updates for every picture,
    with "placing" whose health bar it draws, with "pane" where a split screen puts the main picture, with "time" how long a frame takes, with
-   "ctrl" whether Ctrl is held, otherwise the check for -insecure (against this program's own command line). test_offline.py compiles and calls it. */
+   "ctrl" whether Ctrl is held, otherwise the DLL's entry point. test_offline.py compiles and calls it. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
 #include "../native/multiwatch.c"
 
-__declspec(dllimport) const u16 *__stdcall GetCommandLineW(void);
+u8 game_effects[0x120];
 u8 *game_entities, *game_spec_track, *game_r_farz, *game_ui, *game_r_citadel_upscaling, *game_citadel_camera_hero_fov, *game_sensitivity, *game_m_yaw, *game_zoom_sensitivity_ratio, *game_mouse_inverty,
    *game_citadel_camera_pitch_inverted, *game_citadel_observer_roaming_speed, game_image[1];
 u8 vt_health[1], vt_abilities[1], vt_passives[1], vt_icon[1], vt_actives[1], vt_active_icon[1], vt_items[1], vt_item_icon[1], vt_souls[1], vt_status[1], vt_crosshair[1], vt_level[1], vt_card[1];
@@ -40,7 +40,7 @@ u8 game_camera(u8 *p, float *o, float *a, float *n, float *f, float *v) { return
 u64 game_event(u8 *h, void *e) { return 0; }
 void game_souls_target(u8 *p, void *e) { printf("%s-souls ", (char *)e); }
 u8 *game_viewed_pawn(u8 f) { static u8 watched; return f == 2 ? &watched : 0; }
-static u8 *own_controller;
+static u8 own[0x200], *own_controller;
 u8 *game_local_controller(int s) { return own_controller; }
 static float main_view[6] = { 1000, 2000, 300, 10, -90, 0 };        /* place and angles */
 const float *game_view_origin(int s) { return main_view; }
@@ -48,6 +48,8 @@ const float *game_view_angles(int s) { return main_view + 3; }
 void game_listener(void *c, float *ears, int s) { int i; for (i = 0; i < 6; i++) ears[i] = main_view[i]; ((int *)ears)[6] = 7; }
 void game_viewport(int s, int *x, int *y, int *w, int *h, int *a, int *b) { *x = *y = 0; *w = 2560; *h = 1440; }
 void game_matrices(void *e, void *v, float *a, float *b, float *to_screen, float *c) { int i; for (i = 0; i < 16; i++) to_screen[i] = i % 5 == 0; }
+static float looked_up[2];
+void game_lookup(void *values, u32 name, float *size) { looked_up[0] = size[0]; looked_up[1] = size[1]; }
 float game_widen(float fov, float ratio) { return (float)(atan(ratio * tan(fov * 3.14159265358979 / 360)) * 360 / 3.14159265358979); }
 void *(*imp_CreateFileW)(const u16 *, u32, u32, void *, u32, u32, void *);
 int (*imp_ReadFile)(void *, void *, u32, u32 *, void *);
@@ -58,11 +60,6 @@ u32 (*imp_GetModuleFileNameW)(void *, u16 *, u32);
 static double seconds;
 static double clock_now(void) { return seconds; }
 double (*imp_Plat_FloatTime)(void) = clock_now;
-static int message(void *w, const u16 *text, const u16 *title, u32 kind) { puts("message"); return 1; }
-static int leave(void *process, u32 code) { exit((int)code); }
-const u16 *(*imp_GetCommandLineW)(void) = GetCommandLineW;
-int (*imp_MessageBoxW)(void *, const u16 *, const u16 *, u32) = message;
-int (*imp_TerminateProcess)(void *, u32) = leave;
 static u16 keys_held;                               /* as SDL tells it */
 static u16 mod_state(void) { return keys_held; }
 static void *module_named(const char *name) { return strcmp(name, "SDL3.dll") && strcmp(name, "kernel32.dll") ? 0 : game_image; }
@@ -160,6 +157,7 @@ static void show(int first, int second) { want[0] = first; want[1] = second; mw_
 static void prepare(void)
 {
     static u8 controller[2][32], pawn[2][32], id[2][64]; static void *ui = functions; int i;
+    memset(own, 1, sizeof own); own_controller = own;                       /* a spectator, wherever the team is kept */
     for (i = 0; i < 400; i++) functions[i] = nothing;
     functions[0x40 / 8] = object_of; functions[0x50 / 8] = id_of; functions[0xf8 / 8] = parent_of; functions[0x1b8 / 8] = count_of;
     functions[0x1c0 / 8] = child_of; functions[0x920 / 8] = set_number; functions[0x8f0 / 8] = number_of; functions[0x390 / 8] = symbol_of;
@@ -227,7 +225,7 @@ static void placing(void)
    shape: r_aspectratio, 0 = not set, the game goes by the size of the picture */
 static void part(int width, int height, int upscaling, float shape)
 {
-    static u8 variable[0x60], setting[0x60]; picture p; float to_screen[16]; int a, b;
+    static u8 variable[0x60], setting[0x60]; picture p; float to_screen[16], copy[4] = { 1000, 500, 0, 0 }; int a, b;
     game_r_citadel_upscaling = variable; *(int *)(variable + 0x58) = upscaling;
     game_citadel_camera_hero_fov = setting; *(float *)(setting + 0x58) = 90;
     prepare(); wanted_pane = width << 8 | height; show(0, 0);
@@ -238,6 +236,7 @@ static void part(int width, int height, int upscaling, float shape)
     windows[1].part = wanted_pane;
     printf("%d,%d %dx%d scaled %dx%d shape %.4f fov %.2f, window %.2f", p.x, p.y, p.width, p.height, p.scaled_width, p.scaled_height, p.aspect, p.fov, field_of_view(&windows[1]));
     printf(" left %g top %g right %g bottom %g\n", to_screen[3] - to_screen[0], to_screen[7] + to_screen[5], to_screen[3] + to_screen[0], to_screen[7] - to_screen[5]);
+    mw_lookup(0, 0, copy); printf("looks up %gx%g\n", looked_up[0], looked_up[1]);
 }
 
 /* the game step by step. Every argument is one: <window or r>:<attribute>=<value> what the script writes, ?<...>:<attribute> prints it, everything else see below */
@@ -253,7 +252,7 @@ static void put_text(void *ui, u16 name, const char *text) { copy(attributes[att
 
 static void steps(int count, char **step)
 {
-    static u8 heroes[2][0x400], node[2][0x100], settings_of[7][0x60], me[0x200]; int i, x[8]; float at[3], angles[3], z[2], fov, ears[7], turn; char where, name[24], *value; u32 type, code; int repeat;
+    static u8 heroes[2][0x400], node[2][0x100], settings_of[7][0x60]; int i, x[8]; float at[3], angles[3], z[2], fov, ears[7], turn; char where, name[24], *value; u32 type, code; int repeat;
     prepare(); seconds = 100; quiet = 1;
     functions[0x390 / 8] = symbol_named; functions[0x8f0 / 8] = get_number; functions[0x920 / 8] = put_number; functions[0x8e8 / 8] = get_text; functions[0x918 / 8] = put_text;
     mw_offsets.scene_node = 0x100; mw_offsets.origin = 0x20; mw_offsets.camera_angles = 0x120; mw_offsets.eye_angles = 0x130; mw_offsets.crouch = 0x140; mw_offsets.life_state = 0x150; mw_offsets.team = 0x154;
@@ -298,12 +297,16 @@ static void steps(int count, char **step)
             if (pawn == game_viewed_pawn(2)) puts("as the game does it");
             else printf("%d\n", pawn ? (int)(handle_of(pawn) & 0x7fff) : -1);
         } else if (!strcmp(*step, "ears")) { mw_listener(0, ears, 0); printf("%.2f %.2f %.2f %.2f %.2f %d\n", ears[0], ears[1], ears[2], ears[3], ears[4], ((int *)ears)[6]); }
-        else if (!strcmp(*step, "plays")) { own_controller = me; me[0x154] ^= 2; }
+        else if (sscanf(*step, "seat %d", &i) == 1) { own_controller = i < 0 ? 0 : own; own[0x154] = (u8)i; }
         else if (!strcmp(*step, "menu")) { no_hud ^= 1; if (no_hud) memset(attributes, 0, sizeof attributes); }     /* the next match has new panels */
         else if (sscanf(*step, "server %u %u", &shared.port, &shared.network) == 2) ;
         else if (sscanf(*step, "order %u", &shared.orders) == 1) copy(shared.order, sizeof shared.order, strchr(*step + 6, ' ') + 1);
         else if (sscanf(*step, "give up %u", &shared.given_up) == 1) ;
-        else if (!strcmp(*step, "order")) printf("claimed %u taken %u refused %u\n", shared.claimed, shared.taken, shared.refused);
+        else if (!strcmp(*step, "effects")) {       /* one event in each of the lists with those that colour the whole picture; what is left after a frame */
+            for (i = 0; i < 6; i++) *(int *)(game_effects + 0x20 + i * 0x28) = 1;
+            mw_frame((u8 *)hud_panel);
+            for (i = 0; i < 6; i++) printf("%d%c", *(int *)(game_effects + 0x20 + i * 0x28), i < 5 ? ' ' : '\n');
+        } else if (!strcmp(*step, "order")) printf("claimed %u taken %u refused %u\n", shared.claimed, shared.taken, shared.refused);
         else if (!strcmp(*step, "memory")) printf("%d %x %u %u %u %.*s\n", same_name, shared.magic, shared.beat, shared.taken, shared.states, (int)shared.length, shared.state);
         else { printf("unknown step %s\n", *step); exit(1); }
     }

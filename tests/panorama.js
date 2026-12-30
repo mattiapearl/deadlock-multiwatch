@@ -1,6 +1,6 @@
 // panorama.js: just enough of the game's UI system to run ui/multiwatch.js without the game: panels with ids, classes, attributes, events and
 // children, a clock, and the answers of the patched client. No layout and no drawing: what really shows up is seen in the game only.
-const world = { now: 0, queue: [], keys: {}, commands: [], messages: [], mouse: [0, 0], tooltip: '', scale: 4 / 3 };
+const world = { now: 0, queue: [], keys: {}, commands: [], messages: [], activated: [], mouse: [0, 0], tooltip: '', scale: 4 / 3 };
 class Panel {
     constructor(type, parent, id = '', options = {}) {
         Object.assign(this, { type, parent, id, children: [], classes: new Set(), attributes: {}, events: {}, visible: true, text: '', valid: true, hover: false, size: [100, 30], at: { x: 0, y: 0 } });
@@ -31,9 +31,14 @@ class Panel {
     RemoveClass(name) { this.classes.delete(name); }
     SetHasClass(name, on) { if (typeof on !== 'boolean') throw new Error('class ' + name + ': ' + on); if (on) this.classes.add(name); else this.classes.delete(name); }
     BHasClass(name) { return this.classes.has(name); }
+    get paneltype() { return this.type; }
+    SetDialogVariable(name, value) { (this.variables ||= {})[name] = value; }
     SetAttributeInt(name, value) { if (!Number.isInteger(value)) throw new Error('attribute ' + name + ': ' + value); this.attributes[name] = value; }
     GetAttributeInt(name, other) { return name in this.attributes ? this.attributes[name] : other; }
-    SetAttributeString(name, value) { this.attributes[name] = String(value); }
+    SetAttributeString(name, value) {
+        this.attributes[name] = String(value);
+        if (name === 'mw_goto') $.Schedule(0.05, () => { this.attributes.mw_eye = value; });        // the camera of this view goes there
+    }
     GetAttributeString(name, other) { return name in this.attributes ? this.attributes[name] : other; }
     SetPanelEvent(name, fn) { if (typeof fn !== 'function') throw new Error('event ' + name); this.events[name] = fn; }
     ClearPanelEvent(name) { delete this.events[name]; }
@@ -48,7 +53,7 @@ class Panel {
 const hud = new Panel('CitadelHud', null, 'Hud'), core = new Panel('Panel', hud, '', { class: 'HudCore' });
 for (const id of ['CitadelHudDamageReport', 'PingIndicator', 'gameplay_hud_alive', 'minimap_persp', 'cursor_mode', 'TopBar', 'HudEventIndicatorsPanel', 'CitadelHudGameAnnouncements', 'stunned_screen_effect', 'LowHealthWarning']) new Panel('Panel', core, id).hittest = true;
 new Panel('Panel', new Panel('Panel', new Panel('Panel', core, 'spectate_bar'), 'SpectateTopBar'), 'spectate_target');
-const watchBox = new Panel('Panel', hud, 'MwBox'), root = new Panel('Panel', hud, 'MwRoot'), front = new Panel('Panel', hud, 'MwFront');
+const ground = new Panel('Panel', hud, 'MwBack'), watchBox = new Panel('Panel', hud, 'MwBox'), root = new Panel('Panel', hud, 'MwRoot'), front = new Panel('Panel', hud, 'MwFront');
 hud.size = root.size = [2560, 1440];
 for (let k = 0; k < 6; k++) { const view = new Panel('Panel', new Panel('Panel', root, 'MwWindow' + k, { class: 'MwWindow' }), 'MwView'); if (k) new Panel('Panel', view, 'MwMonitor'); }
 const menu = new Panel('Panel', new Panel('Panel', hud, 'EscapeMenu'), 'SubOptions');
@@ -60,8 +65,13 @@ new Panel('Panel', menu, '', { class: 'SettingsRow' });
         card.SetAttributeInt('mw_slot', n);
         card.size = [130, 165]; card.at = { x: 346 + (n - 1) * 150, y: 11 };
         for (const [name, text] of [['HeroName', 'Hero ' + n], ['PlayerName', 'Name ' + n], ['SoulsValue', n + 'k'], ['RespawnTimer', '0:0' + n % 10]]) new Panel('Label', card, name, { class: name }).text = text;
+        new Panel('CitadelHeroBadge', card, 'HeroBadge').heroid = n;
     }
 });
+[['TeamScoreFriendly', 1080], ['TeamScoreEnemy', 1287]].forEach(([id, x]) => { const bar = new Panel('Panel', hud.FindChildTraverse('TopBar'), id); bar.size = [193, 44]; bar.at = { x, y: 71 }; const box = new Panel('Panel', bar, '', { class: 'ScoreContainer' }); new Panel('Label', box, '', { class: 'ScoreLabel' }); new Panel('Panel', box, '', { class: 'TeamIcon' }); });      // the souls of the teams
+['RejuvenatorFriendly', 'RejuvenatorEnemy'].forEach((id) => new Panel('Panel', hud.FindChildTraverse('TopBar'), id));
+const own = new Panel('CitadelHudAbilities', hud.FindChildTraverse('gameplay_hud_alive'), 'hud_signature');      // of the game's own picture
+own.size = [560, 130]; own.at = { x: 1000, y: 1250 };
 hud.AddClass('joined_team replay_playback');
 Object.assign(root.attributes, { mw_blocked: 0, mw_main: 1, mw_players: 0xfff, mw_time: 10000, mw_saved: '-' });
 
@@ -71,10 +81,12 @@ globalThis.$ = {
     Schedule: (seconds, fn) => { world.queue.push({ at: world.now + Math.max(seconds, 0.02), fn }); },      // 0: at the next frame
     Msg: (text) => { world.messages.push(text); },
     Localize: (name) => 'Text of ' + name,
+    HTMLEscape: (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
     MousePosition: () => world.mouse,
     RegisterKeyBind: (panel, key, fn) => { world.keys[key.slice(4)] = fn; },
     DispatchEvent: (name, a, b) => {
         if (name === 'UIShowTextTooltip') world.tooltip = b;
+        if (name === 'Activated') world.activated.push(a.id);
         if (name !== 'CitadelConCommand') return;
         world.commands.push(a);
         const [command, n] = a.split(' ');
@@ -84,6 +96,7 @@ globalThis.$ = {
             if (gone) $.Schedule(1.3, () => { root.attributes.mw_main = 6; });
         }
         if (a === 'spec_mode 4') $.Schedule(0.05, () => { root.attributes.mw_main = 0; });       // the game's free camera
+        if (command === 'spec_goto') $.Schedule(0.05, () => { root.children[0].attributes.mw_eye = a.slice(10); });
         if (command === 'hud_free_cursor') root.attributes.mw_cursor = Number(n);
     },
 };

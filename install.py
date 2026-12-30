@@ -5,7 +5,7 @@ Multiwatch.bat instead: it needs no copy and leaves the normal game alone.
 apply   : checks and patches client.dll, server.dll and engine2.dll (the originals stay next to them as *.multiwatch-backup), adds the
           HUD window as a new citadel/addons/pakNN_dir.vpk and the console commands as citadel/cfg/multiwatch.cfg
 restore : puts the originals back and removes everything this script and the window have added
-To change settings: restore, edit settings.json, apply. The game must not be running. A copy with the second view starts only with -insecure."""
+To change settings: restore, edit settings.json, apply. The game must not be running. Start such a copy with -insecure: without it, it runs with VAC."""
 import json, re, sys, tempfile
 from pathlib import Path
 import play
@@ -56,7 +56,7 @@ def main(args):
         for dll, (backup, _) in dlls.items():
             dll.rename(backup)                                                  # the original itself is never written to: it may have another name elsewhere
             dll.write_bytes(new[dll])
-        print(f'installed: {name}, cfg/multiwatch.cfg. Start the copy with  -insecure +exec multiwatch')
+        print(f'installed: {name}, cfg/multiwatch.cfg. Start the copy with  -insecure -novconsole +exec multiwatch')
     else:                                                                       # also after an apply that was cut off
         if not state:
             raise play.Problem('Nothing to restore.')

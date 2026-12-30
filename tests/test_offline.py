@@ -147,16 +147,16 @@ def test_client_updates_for_every_picture_go_through_the_mod(client):
 
 
 def test_client_asks_where_the_main_picture_goes(client):
-    """three calls in the game's own drawing of the main view go to the C code, which calls what stood there before"""
+    """four calls in the game's own drawing of the main view go to the C code, which calls what stood there before"""
     before, after = client.before, client.after
     sym, site = client.sym, client.site
-    for place in 'viewport', 'widen', 'matrices':
+    for place in 'viewport', 'widen', 'matrices', 'lookup':
         assert before.mem[site[place]] == after.mem[site[place]] == 0xE8, place
         assert before.target(site[place] + 1) == sym['game_' + place], place
         assert after.target(site[place] + 1) >= len(before.mem), place          # in the added section
 
 
-@pytest.mark.parametrize('place', ['viewport', 'widen', 'matrices'])
+@pytest.mark.parametrize('place', ['viewport', 'widen', 'matrices', 'lookup'])
 def test_a_call_that_leads_out_of_the_code_is_refused(game, place):
     stock = bytearray((game / 'citadel/bin/win64/client.dll').read_bytes())
     img = patcher.Image(bytes(stock))
@@ -193,10 +193,10 @@ def test_client_lock_around_the_model_list(client):
     assert after.mem[locks.pop()] == 0                                          # free when the game starts
 
 
-def test_server_differs_only_by_the_switched_on_setting(game):
+def test_server_differs_only_by_the_two_switched_on_settings(game):
     stock = (game / 'citadel/bin/win64/server.dll').read_bytes()
     new = patcher.patch_server(stock)
-    assert len(new) == len(stock) and sum(a != b for a, b in zip(stock, new)) == 1
+    assert len(new) == len(stock) and [(a, b) for a, b in zip(stock, new) if a != b] == [(0, 1)] * 2
 
 
 def test_engine_differs_only_by_four_jumps_past_steam_cloud(game):
@@ -241,8 +241,36 @@ def test_package_adds_the_window_to_the_games_own_layout(game, tmp_path):
     vpk, cfg = built(game, tmp_path)
     assert vpk.stat().st_size < 1_000_000
     layout, stock = ((tmp_path / 'out' / name).read_bytes() for name in ('hud.vxml_c', 'stock_hud.vxml_c'))
-    for name in b'MwBox', b'MwRoot', b'MwMonitor', b'MwFront', *(b'MwWindow%d' % n for n in range(6)):
+    for name in b'MwBack', b'MwBox', b'MwRoot', b'MwMonitor', b'MwFront', *(b'MwWindow%d' % n for n in range(6)):
         assert name in layout and name not in stock
+
+
+def with_logos(tmp_path):
+    from test_logos import png
+    (tmp_path / 'logos').mkdir()
+    (tmp_path / 'logos/Rats.png').write_bytes(png(4, 4))
+    (tmp_path / 'logos/broken.png').write_bytes(b'no')
+    return build.logos.clean(png(4, 4))
+
+
+def test_the_logos_beside_the_settings_come_into_the_package(game, tmp_path, capsys):
+    """made after a picture of the installed game; the script knows their numbers and names, and a broken one is only named"""
+    picture = with_logos(tmp_path)
+    number = build.logos.number(picture)
+    vpk, _ = built(game, tmp_path)
+    build.extract(vpk, build.logos.INSIDE.format(number), tmp_path / 'logo')
+    file = (tmp_path / 'logo').read_bytes()
+    assert file.endswith(picture) and file[:-len(picture)] and build.logos.MARK not in file[:-len(picture)]
+    assert f'"logos": [["{number}", "Rats"]]' in (tmp_path / 'out/multiwatch.js').read_text(encoding='utf-8')
+    assert 'broken.png: This is not a PNG file.' in capsys.readouterr().err
+
+
+def test_without_the_games_pattern_there_are_no_logos_but_everything_else(game, tmp_path, monkeypatch, capsys):
+    with_logos(tmp_path)
+    monkeypatch.setattr(build.logos, 'STOCK', 'panorama/images/not_there_png.vtex_c')
+    vpk, _ = built(game, tmp_path)
+    assert vpk.is_file() and '"logos": []' in (tmp_path / 'out/multiwatch.js').read_text(encoding='utf-8')
+    assert 'No team logos: ' in capsys.readouterr().err
 
 
 @pytest.fixture
@@ -291,7 +319,8 @@ def test_a_hud_without_the_place_for_items_is_refused(stock_hud):
 
 def test_console_commands(game, tmp_path):
     text = built(game, tmp_path)[1].read_text()
-    for name in 'mw_toggle', 'mw_next', 'mw_prev', 'mw_swap', 'mw_hud', 'mw_size', 'mw_split', 'mw_add', 'mw_select', 'mw_off', 'mw_options', 'mw_inset1', 'mw_inset24', 'mw_main24', 'mw_botmatch', 'mw_bots':
+    for name in ('mw_toggle', 'mw_next', 'mw_prev', 'mw_swap', 'mw_hud', 'mw_split', 'mw_add', 'mw_select', 'mw_off', 'mw_options', 'mw_setup2', 'mw_setup_save', 'mw_camera24', 'mw_camera_next', 'mw_camera_save',
+                 'mw_inset1', 'mw_inset24', 'mw_main24', 'mw_botmatch', 'mw_bots'):
         assert f'alias {name} ' in text
 
 
@@ -313,9 +342,9 @@ def options():
 
 
 def test_options_are_kept_until_the_next_time(options):
-    line, chosen, again = options('''o.set('window', 'bar', 'never'); o.set('show', 'items', false); o.set('keys', 'size', 'g'); o.set('window', 'border', 1);
+    line, chosen, again = options('''o.set('window', 'messages', 'none'); o.decide('all', 'items', false); o.set('keys', 'clean', 'g'); o.decide('all', 'border', 1);
         const next = make(); next.load(o.line()); out = [JSON.parse(o.line()), o.chosen, next.chosen]''')
-    assert line == {'window': {'bar': 'never'}, 'show': {'items': False}, 'keys': {'size': 'g'}}        # the border is as in settings.json
+    assert line == {'window': {'messages': 'none'}, 'show': {'items': False}, 'keys': {'clean': 'g'}}        # the border is as in settings.json
     assert again == chosen
 
 
@@ -328,7 +357,7 @@ def test_options_read_the_line_of_the_version_without_options(options):
 SETTINGS = {group: value for group, value in build.choices({}).items() if group != 'styles'}           # the styles are not something to choose from game to game
 
 
-@pytest.mark.parametrize('line', ['null', '7', '[]', '{"window": 5, "nonsense": {"x": 1}}', '{"window": {"border": 99, "x": "5", "bar": "top", "hud": 1, "corners": null}}',
+@pytest.mark.parametrize('line', ['null', '7', '[]', '{"window": 5, "nonsense": {"x": 1}}', '{"window": {"border": 99, "x": "5", "bar": "top", "hud": 1, "shadow": null}}',
                                   '{"keys": {"next": "space"}, "show": {"name": "no"}, "__proto__": {"window": {"border": 3}}}'])
 def test_options_leave_out_what_is_not_possible(options, line):
     assert options(f'o.load({json.dumps(line)}); out = o.chosen') == SETTINGS
@@ -349,8 +378,8 @@ def test_a_kept_key_is_taken_from_what_has_it_now(options):
 
 
 def test_a_page_goes_back_to_the_settings(options):
-    out = options("o.set('window', 'border', 7); o.set('window', 'corners', 9); o.reset([['window', 'border']]); out = o.chosen.window", {'window': {'border': 3}})
-    assert (out['border'], out['corners']) == (3, 9)
+    out = options("o.set('window', 'views', 4); o.set('window', 'messages', 'none'); o.reset([['window', 'views']]); out = o.chosen.window", {'window': {'views': 3}})
+    assert (out['views'], out['messages']) == (3, 'none')
 
 
 def test_a_key_that_goes_back_to_the_settings_is_taken_from_what_has_it_now(options):
@@ -362,7 +391,7 @@ def test_settings_and_game_accept_the_same_values(options):
     values = [True, False, 0, 1, 8, 9, 24, 25, -1, 2.5, 640, 100, 20000, '', 'x', 'pad_0', 'space', 'team', '#FFEFD7', '#FFEFD740', '#FFF', 'red', 'always', None, [], {},
               '0 0 360', '10 20 1600', '0 0 359', '0 0 1601', '0 0 000', '0 0', '\u0661 0 480']
     in_game = options(f'''out = []; for (const group in o.rules) for (const name in o.rules[group]) for (const value of {json.dumps(values)}) {{
-        const one = make(); one.chosen[group][name] = 'before'; one.load(JSON.stringify({{ [group]: {{ [name]: value }} }})); out.push(one.chosen[group][name] !== 'before'); }}''')
+        const one = make(); one.load(JSON.stringify({{ [group]: {{ [name]: value }} }})); out.push(one.chosen[group][name] === value); }}''')
     assert in_game == [build.fits(rule, value) for rules in build.CHOICES.values() for rule in rules.values() for value in values]
     assert [value for value in values if build.fits(build.CHOICES['places']['window_2'], value)] == ['', '0 0 360', '10 20 1600']
 
@@ -373,56 +402,147 @@ def test_settings_file_lists_all_choices():
     assert build.choices(settings, groups) == build.choices({}, groups) and settings['setups'] == build.STANDARD
 
 
-SETUP = {'name': 'Mid boss', 'key': 'f13', 'split': True, 'tiles': 'main', 'hud': False, 'sound': 1,
-         'views': [{'player': 0, 'place': '', 'camera': ''}, {'player': 7, 'place': '', 'camera': '-120 3500 700.5 25 -90.25'}]}
+SETUP = {'name': 'Mid boss', 'key': 'f13', 'split': True, 'tiles': 'main', 'sound': 1, 'look': {'items': False, 'border': 3},
+         'views': [{'player': 0, 'place': '', 'camera': '', 'look': {}}, {'player': 7, 'place': '', 'camera': '-120 3500 700.5 25 -90.25', 'look': {'hud': False}}]}
 
 
 SIMPLE = {name: False for name in ('level', 'souls', 'active_items', 'passive_items', 'items', 'buffs', 'crosshair', 'stamina', 'casts')}
-STREAM = {'bar': 'inside', 'inside': 'name', 'border': 2, 'border_color': 'team', 'buttons': 'never', 'box': 'hidden', 'messages': 'none'}
+STREAM = {'border': 2, 'border_color': 'team', 'box': 'hidden'}
 
 
 def test_ready_made_looks(options):
     """everything that a look does not mention is as in settings.json; the one there at the start is Full"""
-    names, first, simple, stream, full = options("""const look = () => ({ n: o.style(), ...JSON.parse(o.line()) }); out = [o.styles.map((s) => s.name), look()];
-        for (const n of [1, 3, 2]) { o.useStyle(n); out.push(look()); }""")
+    names, first, simple, stream, full = options("""const look = () => ({ n: o.styleAt('all'), ...JSON.parse(o.line()) }); out = [o.styles.map((s) => s.name), look()];
+        for (const n of [1, 3, 2]) { o.useStyle('all', n); out.push(look()); }""")
     assert names == ['Simple', 'Full', 'Stream'] and first == full == {'n': 2}
     assert simple == {'n': 1, 'show': SIMPLE} and stream == {'n': 3, 'window': STREAM}
 
 
-def test_a_look_made_by_hand_can_be_had_again(options):
-    """also the next time, and after a change of another look; what is not part of a look stays"""
-    out = options("""const now = () => [o.style(), o.hasOwn(), o.chosen.window.border, o.chosen.show.items, o.chosen.show.souls, o.chosen.window.width]; out = [now()];
-        o.set('window', 'border', 3); o.set('show', 'items', false); o.set('window', 'width', 40); out.push(now()); o.useStyle(1); out.push(now()); o.useStyle(3); out.push(now());
-        const next = make(); next.load(o.line()); next.useStyle(0); out.push([next.style(), next.chosen.window.border, next.chosen.show.items, next.chosen.show.souls]); next.useStyle(0); out.push(next.chosen.window.border);
-        next.useStyle(2); next.set('show', 'souls', false); next.useStyle(0); out.push([next.chosen.window.border, next.chosen.show.souls])""")
-    width = out[0][-1]
-    assert out == [[2, False, 1, True, True, width], [0, True, 3, False, True, 40], [1, True, 1, False, False, 40], [3, True, 2, True, True, 40], [0, 3, False, True], 3, [1, False]]
-
-
-@pytest.mark.parametrize('line, there', [('{"own": 5}', None), ('{"own": {"show": {"items": "no"}, "window": {"hud": false}, "keys": {"next": "y"}}}', {}), ('{"own": {"show": {"items": false, "souls": 1}}}', {'show': {'items': False}})])
-def test_a_damaged_look_leaves_out_what_is_not_possible(options, line, there):
-    assert options(f'o.load({json.dumps(line)}); out = [JSON.parse(o.line()).own || null, o.chosen.window.hud, o.chosen.keys.next]')[1:] == [True, build.choices({})['keys']['next']]
-    assert options(f'o.load({json.dumps(line)}); out = JSON.parse(o.line()).own || null') == there
-
-
 def test_a_look_counts_from_the_settings_file(options):
     """what the user has set there is the base of every look"""
-    out = options("out = [o.style()]; o.useStyle(1); out.push(o.chosen.window.border, o.chosen.show.items); o.useStyle(2); out.push(o.style(), o.chosen.window.border, o.chosen.show.buffs)", {'window': {'border': 4}, 'show': {'buffs': False}})
+    out = options("out = [o.styleAt('all')]; o.useStyle('all', 1); out.push(o.chosen.window.border, o.chosen.show.items); o.useStyle('all', 2); out.push(o.styleAt('all'), o.chosen.window.border, o.chosen.show.buffs)", {'window': {'border': 4}, 'show': {'buffs': False}})
     assert out == [2, 4, False, 2, 4, False]
 
 
-def test_a_look_brings_the_picture_back(options):
-    """without the small HUD, or in the clean picture, nothing of it would be seen"""
-    assert options("o.set('window', 'hud', false); o.set('window', 'clean', true); o.useStyle(1); out = [o.chosen.window.hud, o.chosen.window.clean]") == [True, False]
+# the look of three setups: `now()` is what the setup in use shows, `go(n)` changes to another one, as useSetup() in multiwatch.js does
+LOOKS_OF_SETUPS = "const now = (...names) => names.map((name) => o.valueAt('scene', name)), go = (n) => { o.set('window', 'scene', n); o.wear(); }, kept = () => JSON.parse(o.line()); out = []; "
 
 
-@pytest.mark.parametrize('word, number', [('1', 1), ('stream', 3), ('full', 2), ('own', None), ('4', None), ('', None), ('0', None), ('constructor', None)])
+def test_every_setup_has_a_look_of_its_own(options):
+    out = options(LOOKS_OF_SETUPS + """o.decide('scene', 'items', false); out.push(now('items')); go(3); out.push(now('items')); o.decide('scene', 'border', 5); go(2); out.push(now('items', 'border')); go(3); out.push(now('items', 'border'));
+        const next = make(); next.load(o.line()); out.push(next.chosen.window.scene, next.chosen.window.border, next.chosen.show.items, kept().show || null)""")
+    assert out == [[False], [True], [False, 1], [True, 5], 3, 5, True, None]
+
+
+def test_the_look_of_all_setups_at_once(options):
+    """what a setup or a view has of its own stays, also when the value for all setups was the same in between"""
+    out = options(LOOKS_OF_SETUPS + """o.decide('scene', 'items', false); o.decide(1, 'items', true); go(3); o.decide('all', 'items', false); out.push(now('items')); go(2); out.push(now('items'), o.seen(1, 'items'));
+        o.decide('all', 'items', true); out.push(now('items'), o.seen(1, 'items'), kept().show || null)""")
+    assert out == [[False], [False], True, [False], True, None]
+
+
+def test_one_view_can_look_different(options):
+    out = options(LOOKS_OF_SETUPS + """o.decide(1, 'items', false); o.decide(1, 'border', 4); out.push([0, 1, 2].map((i) => o.seen(i, 'items')), kept().setups[1].views); o.decide('scene', 'items', false); o.decide(1, 'border', 1);
+        out.push([0, 1].map((i) => o.seen(i, 'items')), kept().setups[1])""")
+    assert out[:2] == [[True, False, True], [{}, {'look': {'items': False, 'border': 4}}]]
+    assert out[2:] == [[False, False], {'name': 'One window', 'key': 'f6', 'look': {'items': False}, 'views': [{}, {'look': {'items': False}}]}]
+
+
+def test_a_key_changes_the_look_only_for_now(options):
+    """also where a view has a look of its own; the next setup, or the next start, brings back what was kept"""
+    out = options(LOOKS_OF_SETUPS + """o.decide(1, 'items', true); o.decide('scene', 'souls', false); const line = o.line(); o.set('show', 'items', false); o.set('window', 'hud', false);
+        out.push(now('items', 'hud'), o.seen(1, 'items'), o.line() === line); go(2); out.push(now('items', 'hud', 'souls'))""")
+    assert out == [[False, False], False, True, [True, True, False]]
+
+
+def test_what_is_on_the_screen_becomes_the_look_of_a_setup(options):
+    out = options(LOOKS_OF_SETUPS + """o.decide('all', 'level', false); o.decide(1, 'items', false); o.set('show', 'souls', false); out.push(o.worn(3))""")
+    assert out == [{'look': {'souls': False}, 'views': [{}, {'items': False}, {}]}]
+
+
+def test_without_a_setup_in_use_a_change_counts_for_all(options):
+    out = options(LOOKS_OF_SETUPS + """o.drop(2); out.push(o.chosen.window.scene, !o.scene()); o.decide('scene', 'items', false); go(1); out.push(now('items'), o.chosen.setups.length); o.set('window', 'scene', 5); o.drop(1); out.push(o.chosen.window.scene)""")
+    assert out == [0, True, [False], 5, 4]
+
+
+def test_a_view_that_the_setup_does_not_have_yet(options):
+    """someone has opened one more window: its look is kept with the setup, not for all views"""
+    assert options(LOOKS_OF_SETUPS + "o.decide(3, 'items', false); out.push(now('items'), o.seen(3, 'items'), kept(), o.worn(4).views[3])") == [[True], False, {}, {'items': False}]
+
+
+@pytest.mark.parametrize('scope', ["'all'", "'scene'", '0'])
+def test_a_new_view_keeps_its_look_when_another_one_changes(options, scope):
+    assert options(LOOKS_OF_SETUPS + f"o.decide(3, 'border', 6); o.decide({scope}, 'border', 4); out.push(o.seen(0, 'border'), o.seen(3, 'border'))") == [4, 6]
+
+
+def test_where_something_has_a_value_of_its_own(options):
+    """for all setups: whether the setup in use hides the change"""
+    out = options(LOOKS_OF_SETUPS + """const owns = () => out.push(['all', 'scene', 0, 1].map((at) => o.owns(at, 'items'))); owns(); o.decide(1, 'items', false); owns(); o.decide('scene', 'items', false); owns();
+        o.resetLook(1); owns(); o.resetLook('scene'); owns(); o.set('show', 'items', false); owns(); go(3); owns()""")
+    assert out == [[False] * 4, [True, False, False, True], [True, True, False, True], [True, True, False, False], [False] * 4, [True, True, False, False], [False] * 4]
+
+
+def test_the_look_for_all_setups_as_it_was_in_the_beginning(options):
+    out = options(LOOKS_OF_SETUPS + "o.decide('all', 'items', false); o.decide('scene', 'souls', false); o.decide('all', 'border', 6); o.resetLook('all'); out.push(now('items', 'souls', 'border'), kept().show || null)")
+    assert out == [[True, False, 1], None]
+
+
+def test_a_ready_made_look_for_one_setup_or_one_view(options):
+    out = options(LOOKS_OF_SETUPS + """o.useStyle(1, 1); out.push(o.styleAt(1), o.styleAt('scene'), o.styleAt('all')); o.useStyle('scene', 3); out.push(o.styleAt(1), o.styleAt('scene'), o.styleAt('all'), now('box'));
+        o.decide('scene', 'souls', false); out.push(o.styleAt('scene')); go(3); out.push(o.styleAt('scene'))""")
+    assert out == [1, 2, 2, 1, 3, 2, ['hidden'], 0, 2]
+
+
+def test_the_look_that_all_setups_have_anyway_is_none_of_its_own(options):
+    """trying the ready-made looks and going back leaves nothing behind"""
+    assert options(LOOKS_OF_SETUPS + "o.useStyle('scene', 3); o.useStyle('scene', 2); o.useStyle(1, 1); o.useStyle(1, 2); out.push(kept())") == [{}]
+
+
+def test_a_ready_made_look_by_number_or_name(options):
+    """a number is always the place in the list"""
+    assert options("o.styles[2].name = '1'; o.styles[0].name = 'Größe'; out = ['1', '3', '4', 'full', '', 'x'].map(o.styleOf)") == [1, 3, 0, 2, 0, 0]
+
+
+AT, THERE = '-120 3500 700.5 25 -90.25', '1 2 3 4 5'
+
+
+def test_saved_cameras_are_kept_until_the_next_time(options):
+    out = options(f"""out = [o.addCamera({{ at: '{AT}' }}), o.addCamera({{ at: '{THERE}', name: 'Mid', key: 'v' }}), o.addCamera({{ at: 'nowhere' }}), o.addCamera({{}})]; const next = make(); next.load(o.line());
+        out.push(next.chosen.cameras, next.chosen.keys.toggle, JSON.parse(o.line()).cameras.length)""")
+    assert out[:4] == [1, 2, 0, 0] and out[4] == [{'number': 1, 'name': 'Camera 1', 'key': '', 'at': AT}, {'number': 2, 'name': 'Mid', 'key': 'v', 'at': THERE}] and out[5:] == ['', 2]
+
+
+def test_a_camera_keeps_its_number(options):
+    """buttons outside the game name it; a number that is free again goes to the next new camera"""
+    out = options(f"for (let i = 0; i < 3; i++) o.addCamera({{ at: '{AT}' }}); o.dropCamera(2); out = [o.chosen.cameras.map((c) => c.number), o.camera(3).name, o.addCamera({{ at: '{THERE}' }}), o.chosen.cameras.map((c) => c.number)]")
+    assert out == [[1, 3], 'Camera 3', 2, [1, 2, 3]]
+    assert options(f"for (let i = 0; i < 30; i++) o.addCamera({{ at: '{AT}' }}); out = [o.chosen.cameras.length, o.addCamera({{ at: '{AT}' }})]") == [24, 0]
+
+
+def test_a_setup_shows_a_saved_camera(options):
+    """the setup means the camera, so a camera that is saved again moves in the setup too; without the camera the setup keeps the place"""
+    out = options(f"""o.addCamera({{ at: '{AT}' }}); const n = o.add({{ views: [{{}}, {{ camera: '#1' }}] }}), view = () => o.chosen.setups[n - 1].views[1].camera; out = [view(), o.where(view())]; o.camera(1).at = '{THERE}'; out.push(o.where(view()));
+        const next = make(); next.load(o.line()); out.push(next.chosen.setups[n - 1].views[1].camera); o.dropCamera(1); out.push(view(), o.where(''), o.where('#7'))""")
+    assert out == ['#1', AT, THERE, '#1', THERE, '', '']
+
+
+@pytest.mark.parametrize('line, window', [({'window': {'buttons': 'never', 'shadow': 0, 'sound_follows': True, 'bar': 'inside', 'corners': 9}}, {'buttons': False, 'shadow': False, 'sound': -1}),
+                                          ({'window': {'buttons': 'ctrl', 'shadow': 30, 'sound_follows': False, 'sound': 2, 'scoreboard': 'alone'}}, {'sound': 2})])
+def test_what_was_saved_before_there_were_scenes(options, line, window):
+    line['setups'], line['own'] = [{'name': 'Old', 'hud': False, 'views': [{}, {'camera': AT}]}], {'show': {'items': False}}
+    out = options(f'o.load({json.dumps(json.dumps(line))}); out = [JSON.parse(o.line()), o.chosen.setups]')
+    assert out == [{'window': window, 'setups': [{'name': 'Old', 'look': {'hud': False}, 'views': [{}, {'camera': AT}]}]},
+                   [{'name': 'Old', 'key': '', 'split': False, 'tiles': 'equal', 'sound': 0, 'look': {'hud': False},
+                     'views': [{'player': 0, 'place': '', 'camera': '', 'look': {}}, {'player': 0, 'place': '', 'camera': AT, 'look': {}}]}]]
+
+
+@pytest.mark.parametrize('word, number', [('1', 1), ('stream', 3), ('full', 2), ('own', 0), ('4', 0), ('', 0), ('0', 0), ('constructor', 0)])
 def test_a_look_by_number_or_name(options, word, number):
-    assert options(f'out = o.styleOf({json.dumps(word)}) ?? null') == number
+    assert options(f'out = o.styleOf({json.dumps(word)})') == number
 
 
-@pytest.mark.parametrize('styles', [5, [5], [{}], [{'name': 'A', 'keys': {}}], [{'name': 'A', 'show': {'nonsense': True}}], [{'name': 'A', 'window': {'border': 99}}], [{'name': 'A', 'window': {'guide': True}}],
-                                    [{'name': 'A', 'window': {'x': 5}}], [{'name': 'A'}] * 7])
+@pytest.mark.parametrize('styles', [5, [5], [{}], [{'name': 'A', 'keys': {}}], [{'name': 'A', 'show': {'items': True}}], [{'name': 'A', 'look': {'border': 99}}], [{'name': 'A', 'look': {'guide': True}}],
+                                    [{'name': 'A', 'look': {'x': 5}}], [{'name': 'A'}] * 7])
 def test_looks_that_are_not_possible(styles):
     with pytest.raises(ValueError):
         build.choices({'styles': styles})
@@ -436,32 +556,32 @@ def test_the_settings_file_has_the_ready_made_looks():
 def test_a_setup_is_kept_until_the_next_time(options):
     n, line, chosen, again = options(f'''const n = o.add({json.dumps(SETUP)}), next = make(); next.load(o.line()); out = [n, JSON.parse(o.line()), o.chosen, next.chosen]''')
     assert n == len(build.STANDARD) + 1 and chosen['setups'][-1] == SETUP and again == chosen
-    assert line == {'setups': [*build.STANDARD, {**SETUP, 'views': [{}, {'player': 7, 'camera': '-120 3500 700.5 25 -90.25'}]}]}      # without what is not special
+    assert line == {'setups': [*build.STANDARD, {**SETUP, 'views': [{}, {'player': 7, 'camera': '-120 3500 700.5 25 -90.25', 'look': {'hud': False}}]}]}      # without what is not special
     assert options('out = o.line()') == '{}'
 
 
 def test_a_key_is_for_a_setup_or_for_an_action(options):
-    keys, setups, line = options("o.setKey(1, 'v'); o.setKey(2, 'f8'); o.setKey('hud', 'f9'); out = [o.chosen.keys, o.chosen.setups.map((s) => s.key), o.line()]")
+    keys, setups, line = options("const [a, b] = o.chosen.setups; o.setKey(a, 'v'); o.setKey(b, 'f8'); o.setKey('hud', 'f9'); out = [o.chosen.keys, o.chosen.setups.map((s) => s.key), o.line()]")
     assert (keys['toggle'], keys['hud'], setups) == ('', 'f9', ['v', 'f8', '', '', 'f10', 'f11'])
     assert options(f'o.load({json.dumps(line)}); out = [o.chosen.keys, o.chosen.setups.map((s) => s.key)]') == [keys, setups]
     assert options("o.setKey('hud', 'f9'); o.resetSetups(); out = o.chosen.setups.map((s) => s.key)") == ['f5', 'f6', 'f8', '', 'f10', 'f11']
 
 
 def test_setups_that_are_not_possible_are_left_out(options):
-    given = [None, 5, {}, {'views': []}, {'views': [{}] * 7}, {'views': 'x'}, {'views': [{'player': 13, 'place': '1 2', 'camera': '1 2 3'}], 'name': 'a\nb', 'key': 'space', 'sound': 6}]
+    given = [None, 5, {}, {'views': []}, {'views': [{}] * 7}, {'views': 'x'}, {'views': [{'player': 13, 'place': '1 2', 'camera': '#3', 'look': {'items': 1, 'keys': True}}], 'name': 'a\nb', 'key': 'space', 'sound': 6, 'look': 7}]
     assert options(f'o.load(JSON.stringify({{ setups: {json.dumps(given)} }})); out = o.chosen.setups') == build.setups([{'views': [{}]}])
     assert len(options(f'o.load(JSON.stringify({{ setups: Array(20).fill({{ views: [{{}}] }}) }})); out = o.chosen.setups')) == 12
 
 
 def test_names_of_setups(options):
-    assert options('''o.rename(1, '  Süd "1" <b>  '); o.rename(2, ' '); o.rename(3, 'x'.repeat(25)); o.rename(4, 'a' + String.fromCharCode(10) + 'b');
-        o.add({ name: 'One window', views: [{}] }); o.add({ views: [{}] }); out = o.chosen.setups.map((s) => s.name)''') == [
-        'Süd "1" <b>', 'One window', 'Side by side', 'One large, two small', 'Left team', 'Right team', 'Setup 7', 'Setup 8']
+    assert options('''const s = o.chosen.setups; o.rename(s[0], '  Süd "1" <b>  '); o.rename(s[1], ' '); o.rename(s[2], 'x'.repeat(25)); o.rename(s[3], 'a' + String.fromCharCode(10) + 'b');
+        o.add({ name: 'Side by side', views: [{}] }); o.add({ views: [{}] }); out = o.chosen.setups.map((s) => s.name)''') == [
+        'Süd "1" <b>', 'Scene 2', 'Side by side', 'One large, two small', 'Left team', 'Right team', 'Scene 7', 'Scene 8']
 
 
 def test_settings_and_game_accept_the_same_setups(options):
     values = {'name': ['', 'ok', 'x' * 24, 'x' * 25, 'a\tb', 'é"\\', 5], 'place': ['', '0 0 360', '0 0 359'], 'player': [0, 12, 13, '1', 1.5],
-              'camera': ['', '1 2 3 4 5', '-1.5 2 3 4.25 -5', '1 2 3 4', '1 2 3 4 5 6', '1.234 2 3 4 5', '100000 2 3 4 5', '1  2 3 4 5', '1,5 2 3 4 5']}
+              'camera': ['', '1 2 3 4 5', '-1.5 2 3 4.25 -5', '1 2 3 4', '#0', '#100', '1 2 3 4 5 6', '1.234 2 3 4 5', '100000 2 3 4 5', '1  2 3 4 5', '1,5 2 3 4 5']}
     for name, list_ in values.items():
         rule = {**build.SETUPS['setup'], **build.SETUPS['view']}[name]
         where = 'views[0]' if name in build.SETUPS['view'] else name
@@ -471,16 +591,22 @@ def test_settings_and_game_accept_the_same_setups(options):
 
 @pytest.mark.parametrize('settings, words', [
     ({'setups': {}}, 'list'), ({'setups': [{'views': [{}]}] * 13}, 'at most 12'), ({'setups': [{'name': 'x'}]}, 'setup 1'), ({'setups': [{'views': [{}] * 7}]}, '1 to 6'),
-    ({'setups': [{'views': [{'player': 13}]}]}, 'view 1 of setup 1'), ({'setups': [{'views': [{}], 'colour': 1}]}, 'colour'),
+    ({'setups': [{'views': [{'player': 13}]}]}, 'view 1 of setup 1'), ({'setups': [{'views': [{}], 'look': {'keys': 1}}]}, 'the look of setup 1'),
+    ({'cameras': [{'name': 'x'}]}, 'camera 1 must have a place'), ({'cameras': [{'at': '1 2 3'}]}, 'camera 1'), ({'cameras': [{'at': '1 2 3 4 5'}] * 25}, 'at most 24'),
+    ({'cameras': [{'at': '1 2 3 4 5', 'number': 2}] * 2}, 'same "number"'), ({'setups': [{'views': [{'camera': '#2'}]}], 'cameras': [{'at': '1 2 3 4 5'}]}, 'needs camera 2'),
+    ({'cameras': [{'at': '1 2 3 4 5', 'key': 'v'}]}, None), ({'cameras': [{'at': '1 2 3 4 5', 'key': 'g'}], 'keys': {'toggle': 'g'}}, 'there twice'), ({'setups': [{'views': [{}], 'colour': 1}]}, 'colour'),
     ({'setups': [{'views': [{}], 'key': 'v'}], 'keys': {'toggle': 'v'}}, 'there twice'), ({'keys': {'toggle': 'n', 'add': 'n'}}, 'there twice')])
 def test_mistakes_in_the_settings_are_named(settings, words):
+    if not words:                                                               # no mistake: only a default key that was chosen for something else
+        assert build.choices(settings)['keys']['toggle'] == ''
+        return
     with pytest.raises(ValueError, match=words):
         build.choices(settings)
 
 
 def test_settings_file_of_the_version_without_options_still_works():
     chosen = build.choices({'window': {'open': False, 'x': 5}, 'keys': {'toggle': 'n'}})
-    assert (chosen['window']['open'], chosen['window']['x'], chosen['window']['bar'], chosen['keys']['toggle'], chosen['show']['name']) == (False, 5, 'always', 'n', True)
+    assert (chosen['window']['open'], chosen['window']['x'], chosen['window']['box'], chosen['keys']['toggle'], chosen['show']['name']) == (False, 5, 'game', 'n', True)
     assert (chosen['keys']['add'], chosen['keys']['split']) == ('', 'l')       # n was free in that version
 
 
@@ -515,9 +641,9 @@ def ui():
     if not shutil.which('node'):
         pytest.skip('no Node.js')
 
-    def run(code, settings={}, kept='-'):
+    def run(code, settings={}, kept='-', before='', logos=()):
         settings = {**settings, 'window': {'guide': False, **settings.get('window', {})}}              # or the page to start with would be open in every test
-        code = '\n'.join([(ROOT / 'tests/panorama.js').read_text(encoding='utf-8'), f'const out = []; root.attributes.mw_saved = {json.dumps(kept)};', build.script(settings, STOCK),
+        code = '\n'.join([(ROOT / 'tests/panorama.js').read_text(encoding='utf-8'), f'const out = []; root.attributes.mw_saved = {json.dumps(kept)};', before, build.script(settings, STOCK, pictures=logos),
                           f'wait(1.2); {code}; wait(1.2); console.log(JSON.stringify(out));'])
         r = subprocess.run(['node', '-'], input=code, capture_output=True, text=True, encoding='utf-8')
         assert r.returncode == 0, r.stderr
@@ -624,27 +750,62 @@ def test_split_screen(ui, tiles):
         assert sorted(v['player'] for v in there) == sorted(n for n in wanted if n) == list(range(1, count + 1))
 
 
-def test_title_bar_between_the_games_display_of_the_mid_boss_and_the_crosshair(ui):
-    """the display hangs between the portraits, where the title bar of a picture in the middle has its place; the others keep theirs"""
+BARS = {'window': {'objectives': True}}
+
+
+def test_the_games_bars_of_objectives_do_not_lie_on_the_views_of_a_split_screen(ui):
+    """they are back outside it, with the option, and as soon as the views are closed"""
+    out = ui(NOW + """const boss = new Panel('Panel', hud, 'objectives_health_friendly'), look = () => { wait(0.3); out.push(boss.visible); };
+        look(); key('l'); look(); order('set objectives on'); look(); order('set objectives off'); look(); key('v'); look(); key('v'); look(); key('l'); look();""")
+    assert out == [True, False, True, False, True, False, True]
+
+
+def test_the_right_name_takes_the_corner_with_the_number_of_spectators(ui):
+    """as the left name has the left corner; the number is back as soon as no name is there"""
+    out = ui(NOW + """const count = new Panel('Panel', hud, 'spectator_count');
+        const look = () => { wait(0.3); out.push([find('MwInside', 1).style.marginTop, root.children[1].BHasClass('MwRight'), count.style.opacity || null]); };
+        look(); key('l'); look(); order('set name off'); look(); order('set team off'); look(); order('set name on'); look(); key('l'); look();""", {'teams': {'name_1': 'Rats', 'name_2': 'Cats'}})
+    assert out == [['8px', False, None], ['8px', True, '0'], ['8px', True, '0'], ['8px', True, None], ['8px', True, '0'], ['8px', False, None]]
+
+
+def test_the_names_in_both_corners_are_below_the_games_frame_rate(ui):
+    """and below the ping, which a live match shows under it"""
+    out = ui(NOW + """const [rate, ping] = ['frame_time_label', 'net_basic_ping'].map((id) => new Panel('Label', hud, id));
+        [rate, ping].forEach((p, i) => { p.at = { x: 0, y: (8 + 18 * i) * world.scale }; p.size = [180, 18 * world.scale]; });
+        const look = () => { wait(0.3); out.push([0, 1].map((k) => find('MwInside', k).style.marginTop)); };
+        key('l'); look(); ping.visible = false; look(); rate.visible = false; look();""")
+    assert out == [['44px', '44px'], ['26px', '26px'], ['8px', '8px']]
+
+
+def test_buttons_below_the_games_bars_when_two_views_meet_there(ui):
+    out = ui(NOW + """const boss = new Panel('Panel', hud, 'objectives_health_friendly'), attacked = new Panel('Panel', boss, 'team_enemy_container');
+        const tops = () => { wait(0.3); out.push(parseFloat(find('MwTools', 0).style.marginTop)); };
+        attacked.at = { x: 0, y: 120 * world.scale }; attacked.size = [433, 110 * world.scale];
+        key('l'); wait(1); tops(); order('set objectives off'); tops();""", BARS)
+    assert out == [242, 194]
+
+
+def test_name_between_the_games_display_of_the_mid_boss_and_the_crosshair(ui):
+    """the display hangs between the portraits, where a picture in the middle has its name and buttons; the others keep their place"""
     out = ui("""const boss = new Panel('Panel', hud, 'objectives_health_friendly'), teams = new Panel('Panel', boss, 'player_teams_container');
         const attacked = new Panel('Panel', teams, 'team_friendly_container'), neutral = new Panel('Panel', boss, 'team_neutral_container');
         const put = (panel, y, height) => { panel.at = { x: 0, y: y * world.scale }; panel.size = [433, height * world.scale]; };
         const show = (y, tall, y2, tall2) => { put(attacked, y, tall); put(neutral, y2, tall2); wait(0.3);
-            out.push([[0, 1, 2, 3].map((k) => parseFloat(find('MwBar', k).style.margin)), parseFloat(find('MwNotice').style.margin || 240)]); };
+            out.push([[0, 1, 2, 3].map((k) => parseFloat(find('MwInside', k).style.marginTop)), parseFloat(find('MwNotice').style.margin || 240)]); };
         key('l'); for (let i = 0; i < 4; i++) key('n');
-        wait(1); show(120, 0, 160, 0); show(120, 0, 160, 50); show(120, 80, 240, 0); show(120, 86, 246, 56); show(2.5e38, 0, 2.5e38, 50);""")
-    assert out[0] == out[4] == [[186, 186, 186, None], 240]
-    assert out[1] == [[186, 214, 186, None], 268]
-    assert out[2] == [[186, 204, 186, None], 258]       # the empty part below it does not count
-    assert out[3] == [[186, 217, 186, None], 360]       # both at once: the crosshair in the middle, 269, stays free; the frame rate notice is below the display
+        wait(1); show(120, 0, 160, 0); show(120, 0, 160, 50); show(120, 80, 240, 0); show(120, 86, 246, 56); show(2.5e38, 0, 2.5e38, 50);""", BARS)
+    assert out[0] == out[4] == [[8, 194, 8, 8], 240]
+    assert out[1] == [[8, 222, 8, 8], 268]
+    assert out[2] == [[8, 212, 8, 8], 258]            # the empty part below it does not count
+    assert out[3] == [[8, 225, 8, 8], 360]            # both at once: the crosshair in the middle, 269, stays free; the frame rate notice is below the display
 
 
 def test_small_display_of_the_mid_boss_above_a_view_of_half_the_height(ui):
     out = ui("""const boss = new Panel('Panel', hud, 'objectives_health_friendly'), parts = ['team_friendly_container', 'team_enemy_container', 'team_neutral_container'].map((id) => new Panel('Panel', boss, id));
         const look = () => { wait(0.3); out.push([views().length, ...parts.map((part) => part.style.uiScale || null)]); };
-        look(); key('l'); look(); for (let i = 0; i < 4; i++) { key('n'); look(); } key('l'); look();""")
+        look(); key('l'); look(); for (let i = 0; i < 4; i++) { key('n'); look(); } key('l'); look();""", BARS)
     full, small = [None] * 3, ['75%'] * 3
-    assert out[:4] == [[1] + full, [2] + full, [3] + full, [4] + full] and out[5] == [6] + small and out[6][1:] == full
+    assert out[:3] == [[n] + full for n in (1, 2, 3)] and out[3:6] == [[n] + small for n in (4, 5, 6)] and out[6][1:] == full
 
 
 def test_clicks_reach_every_part_of_the_split_screen(ui):
@@ -656,51 +817,80 @@ def test_clicks_reach_every_part_of_the_split_screen(ui):
     assert out == [True, False, 0, 2, 1, 0, True]
 
 
-INSIDE = """const inside = (k) => { const p = find('MwInside', k); return [root.children[k].BHasClass('MwRight') ? 'right' : 'left', parseFloat(p.style.marginTop)]; };
-    const lines = (k) => find('MwList', k).Children().filter((l) => l.visible).map((l) => l.id + ' ' + l.GetChild(0).text);
-    const six = () => { key('l'); for (let i = 0; i < 4; i++) key('n'); };"""
+@pytest.mark.parametrize('tiles, names, tools', [
+    # view 0 is the main one, top left; 8 is the edge of the screen, 76 is below the name in the top right corner, 194 is below the portraits
+    ('main', [8, 8, 8, 8, 8, 8], [194, 76, 8, 8, 8, 8]),
+    ('equal', [8, 194, 8, 8, 8, 8], [194, 194, 76, 8, 8, 8])])
+def test_name_and_buttons_inside_the_picture(ui, tiles, names, tools):
+    """not under the portraits, which leave only the corners of the screen free; a window has its name at the top left and nothing above it"""
+    out = ui("""const tops = (id, k) => parseFloat(find(id, k).style.marginTop);
+        out.push([tops('MwInside', 1), tops('MwTools', 1), views()[0].place[3] - parseFloat(find('MwView', 1).style.height)]);
+        key('l'); for (let i = 0; i < 4; i++) key('n');
+        for (const id of ['MwInside', 'MwTools']) out.push([0, 1, 2, 3, 4, 5].map((k) => tops(id, k)));
+        out.push([0, 1, 2, 3, 4, 5].map((k) => parseFloat(find('MwNote', k).style.margin)));""", {'window': {'tiles': tiles}})
+    assert out[:3] == [[8, 8, 2], names, tools]
+    assert out[3] == [256] * (3 if tiles == 'equal' else 2) + [None] * (3 if tiles == 'equal' else 4)       # "DEAD" and the seconds: below the portraits, too
 
 
-@pytest.mark.parametrize('tiles, corner, wanted', [
-    # view 0 is the main one, top left; 8 is the edge of the screen, 32 is below the game's own numbers in the top right corner, 194 is below the portraits
-    ('main', 'outer', [['left', 8], ['right', 32], ['right', 8], ['left', 8], ['left', 8], ['right', 8]]),
-    ('equal', 'outer', [['left', 8], ['left', 194], ['right', 32], ['left', 8], ['left', 8], ['right', 8]]),
-    ('equal', 'left', [['left', 8], ['left', 194], ['left', 194], ['left', 8], ['left', 8], ['left', 8]]),
-    ('equal', 'right', [['right', 194], ['right', 194], ['right', 32], ['right', 8], ['right', 8], ['right', 8]])])
-def test_corner_of_the_name_inside_the_picture(ui, tiles, corner, wanted):
-    """not under the portraits, which leave only the corners of the screen free"""
-    out = ui(INSIDE + "six(); out.push([0, 1, 2, 3, 4, 5].map(inside), views().map((v) => v.place))", {'window': {'bar': 'inside', 'tiles': tiles, 'inside_corner': corner}})
-    assert out[0] == wanted, out[1]
+TOOLS = """const pointer = (on) => { root.attributes.mw_cursor = Number(on); wait(0.3); }, over = (k) => { root.children.forEach((w, i) => { w.hover = i === k; }); wait(0.3); };
+    const tools = () => [find('MwMainTools').visible, ...inUse().map((k) => find('MwTools', k).visible)], inUse = () => views().map((v) => v.k);
+    const tool = (id, k) => { pointer(true); over(k); press(id, k); }, strip = () => find('MwStrip');"""
 
 
-def test_name_inside_a_window_is_at_the_top_left(ui):
-    assert ui(INSIDE + "out.push(inside(1), find('MwCalled', 1).GetChild(0).text === find('MwTitle', 1).GetChild(0).text)", {'window': {'bar': 'inside'}}) == [['left', 8], True]
+def test_buttons_of_a_view_only_with_the_mouse_pointer(ui):
+    """on the view under the pointer and on the active one; not over the scoreboard, not in a clean picture"""
+    out = ui(TOOLS + """key('n'); out.push(tools()); pointer(true); out.push(tools()); over(1); out.push(tools()); over(-1);
+        find('TopBar').AddClass('gScoreboardOpen'); wait(0.3); out.push(tools()); find('TopBar').RemoveClass('gScoreboardOpen'); key('c'); out.push(tools()); key('c');
+        key('l'); out.push(tools()); over(0); out.push(tools()); pointer(false); out.push(tools());""", {'keys': {'clean': 'c'}})
+    none = [False] * 3
+    assert out == [none, [True, False, True], [False, True, True], none, none, [False] * 3 + [True], [False, True, False, True], [False] * 4]
 
 
-@pytest.mark.parametrize('bar, wanted', [('always', 226), ('inside', 260)])
-def test_remark_below_portraits_and_name(ui, bar, wanted):
-    """'DEAD' and the seconds until the return, in the upper middle of a picture"""
-    out = ui(INSIDE + "six(); out.push([0, 1, 2, 3, 4, 5].map((k) => parseFloat(find('MwNote', k).style.margin)))", {'window': {'bar': bar}})
-    assert out == [[wanted] * 3 + [None] * 3]
+def test_the_main_view_has_buttons_of_its_own(ui):
+    """to be heard and to close itself make no sense for it, so its row in a split screen has no button for them"""
+    out = ui(TOOLS + """const shown = (k) => find('MwTools', k).Children().filter((b) => b.visible).map((b) => b.id); key('l'); pointer(true); over(0); out.push(shown(0), shown(1));
+        key('l'); key('v'); wait(0.3); press('MwOpen'); out.push(players());""")
+    assert out == [['MwSource', 'MwLayout', 'MwSound', 'MwLook'], ['MwSource', 'MwLayout', 'MwSwap', 'MwSound', 'MwLook', 'MwClose'], [2]]
 
 
-def test_keys_inside_the_picture(ui):
-    """the list has the user's own keys, leaves out what has none, stands in the active view only and can be clicked"""
-    out = ui(INSIDE + """const listed = () => root.children.map((w) => w.BHasClass('MwListed'));
-        out.push(lines(1), listed()); key('n'); out.push(lines(2).includes('select T'), listed(), players());
-        fire(find('MwList', 1).FindChildTraverse('next')); out.push(players(), listed());""",
-             {'window': {'bar': 'inside', 'inside_controls': 'keys'}, 'keys': {'next': 'g', 'hud': '', 'options': 'f6'}})
-    assert out[0] == ['next G', 'previous ,', 'swap X', 'camera F', 'sound E', 'add N', 'split L', 'options F6', 'toggle V']
-    assert out[1:] == [[False, True, False, False, False, False], True, [False, False, True, False, False, False], [2, 3], [4, 3], [False, True, False, False, False, False]]
+STRIP = TOOLS + """const heads = () => strip().FindChildrenWithClassTraverse('MwWho'), shelf = () => strip().FindChildrenWithClassTraverse('MwShelf')[0].Children().filter((b) => b.visible), eye = (k, at) => { root.children[k].attributes.mw_eye = at; wait(0.3); };
+    const lit = (row) => row.map((b) => b.BHasClass('MwOn')).indexOf(true);"""
 
 
-def test_short_list_of_keys_in_a_small_picture(ui):
-    assert ui(INSIDE + "out.push(lines(1))", {'window': {'bar': 'inside', 'inside_controls': 'keys', 'width': 400}}) == [['next .', 'previous ,', 'swap X', 'camera F', 'sound E', 'hud H', 'options O']]
+def test_a_strip_offers_the_players_by_team(ui):
+    """one click shows the player there, and the strip is gone; a second click on its button closes it, too. A click on the name does the same as the button"""
+    out = ui(STRIP + """tool('MwSource', 1); out.push(heads().map((b) => b.BHasClass('MwEnemy')), lit(heads())); fire(heads()[6]); out.push(players(), !!strip());
+        press('MwSource', 1); out.push(lit(heads())); press('MwSource', 1); out.push(!!strip()); find('MwCalled', 1).hover = true; press('MwCalled', 1, 'onmousedown'); press('MwCalled', 1); out.push(!!strip());""")
+    assert out == [[False] * 6 + [True] * 6, 1, [7], False, 6, False, True]
 
 
-@pytest.mark.parametrize('settings, there', [({}, False), ({'inside': 'controls'}, False), ({'inside': 'name'}, True), ({'inside_controls': 'keys'}, False)])
-def test_button_for_the_options_when_the_picture_has_none(ui, settings, there):
-    assert ui("world.pointer = true; root.attributes.mw_cursor = 1; wait(0.3); out.push(find('MwEdgeGear').visible)", {'window': {'bar': 'inside', **settings}}) == [there]
+def test_the_strip_of_the_main_view_changes_the_main_view(ui):
+    out = ui(STRIP + "key('l'); tool('MwSource', 0); out.push(lit(heads())); fire(heads()[4]); wait(0.3); out.push(players())")
+    assert out == [0, [5, 2]]
+
+
+def test_saved_cameras_in_the_strip(ui):
+    """the free camera, the saved ones, and + for the place where the view is now; a view that was moved away can take its camera along"""
+    out = ui(NOW + STRIP + """const now = () => { press('MwSource', 1); press('MwSource', 1); return shelf().length; }, at = () => [free()[1], state().views[1].camera, save().cameras.map((c) => c.at)];
+        eye(1, '10 20 300 5 90'); tool('MwSource', 1); out.push(shelf().length); fire(shelf()[1]); out.push(notice(), at());
+        press('MwSource', 1); out.push(shelf().length); fire(shelf()[1]); out.push(at()); press('MwSource', 1); out.push(shelf().length, lit(shelf())); press('MwSource', 1);
+        eye(1, '400 20 300 5 90'); press('MwSource', 1); out.push(state().views[1].camera, shelf().length); fire(shelf()[3]); out.push(at());
+        press('MwSource', 1); fire(shelf()[0]); out.push(free()[1] > 1);""")
+    here, there = '10 20 300 5 90', '400 20 300 5 90'
+    assert out == [2, 'Camera 1 saved', [0, 0, [here]], 3, [1, 1, [here]], 3, 1, 0, 4, [1, 1, [there]], True]
+
+
+def test_a_strip_changes_the_layout_and_saves_it(ui):
+    """three drawings, one view less or more, and what is on the screen for the scene in use"""
+    out = ui(NOW + TOOLS + """const part = (i) => strip().Children()[i], now = () => { const s = state(); out.push([s.split ? s.larger ? 'main' : 'equal' : 'windows', s.views.length, part(4).text, s.changed, part(6).BHasClass('MwChanged')]); };
+        tool('MwLayout', 1); now(); for (const i of [1, 5, 2, 6, 3, 0]) { fire(part(i)); now(); } fire(part(3)); out.push(players()); key('f6'); out.push(areas().map((a) => a[2]))""")
+    assert out == [['windows', 2, '2', False, False], ['equal', 2, '2', True, True], ['equal', 3, '3', True, True], ['main', 3, '3', True, True], ['main', 3, '3', False, False],
+                   ['main', 2, '2', True, True], ['windows', 2, '2', True, True], [], [1280, 640, 640]]
+
+
+def test_a_strip_is_gone_with_its_view(ui):
+    out = ui(TOOLS + "key('n'); tool('MwSource', 2); out.push(!!strip()); press('MwClose', 2); wait(0.3); out.push(!!strip())")
+    assert out == [True, False]
 
 
 def test_split_screen_when_the_game_changes_the_main_view(ui):
@@ -745,8 +935,7 @@ def test_crosshair_is_smaller_in_a_wider_field_of_view(ui):
     assert out == [90, 76, 76, 90]
 
 
-BOX = """const box = () => [find('spectate_target').GetParent().visible, find('MwBox').visible]; players(); wait(1);
-    const lines = (id) => find(id).Children().filter((l) => l.visible).map((l) => l.Children().map((x) => x.text).join(' '));"""
+BOX = "const box = () => [find('spectate_target').GetParent().visible, find('MwBox').visible]; players(); wait(1);"
 
 
 @pytest.mark.parametrize('kind, seen', [('game', [True, False]), ('own', [False, True]), ('hidden', [False, False])])
@@ -755,25 +944,31 @@ def test_spectator_box_is_the_games_our_own_or_none(ui, kind, seen):
     assert ui(code, {'window': {'box': kind}}) == [seen, [True, False]]       # without the mod's part in the game its own box is back
 
 
-def test_our_own_spectator_box_shows_the_player_the_setups_and_the_keys(ui):
-    code = BOX + """out.push(find('MwBoxTitle').text, find('MwBoxName').Children().map((x) => x.text), find('MwBoxState').text, lines('MwBoxSetups').slice(0, 2), lines('MwBoxOurs'), lines('MwBoxGames').length);
-        find('MwBoxSetups').Children()[0].events.onactivate(); wait(1); out.push(find('MwBoxState').text);"""
-    assert ui(code, {'window': {'box': 'own'}}) == [
-        'Text of #hud_spectating', ['Hero 1', 'Name 1'], 'One window', ['F5 Main view only', 'F6 One window'],
-        ['V Other views', 'L Split screen', 'N One more view', 'F Free camera', 'H HUD of players', 'O Options'], 7, 'Main view only']
+def test_our_own_spectator_box_shows_the_player_and_with_the_pointer_the_options(ui):
+    code = BOX + """const gear = find('MwBoxOptions'); out.push(find('MwBoxName').Children().slice(0, 2).map((x) => x.text), gear.visible);
+        root.attributes.mw_cursor = 1; wait(0.3); out.push(gear.visible); fire(gear); out.push(find('MwOptions').visible);"""
+    assert ui(code, {'window': {'box': 'own'}}) == [['Hero 1', 'Name 1'], False, True, True]
+
+
+def test_every_line_of_the_page_overlay_has_room(ui):
+    """the page cuts off what is too much; heights as in the style sheet, a third has as many lines as the longest one"""
+    style = (ROOT / 'ui' / 'multiwatch.css').read_text(encoding='utf-8')
+    high = lambda rule: int(re.search(r'(?m)^' + re.escape(rule) + r' \{[^}]*?\bheight: (\d+)px', style)[1])
+    kinds = ui("""key('o'); fire(find('MwOptions').FindChildrenWithClassTraverse('MwTab').find((x) => x.Children()[0].text === 'Overlay'));
+        out.push(find('MwPageOverlay').Children().filter((x) => x.visible).map((x) => [['MwLook', 'MwRow', 'MwHalves', 'MwCheck'].find((c) => x.BHasClass(c)) || x.id,
+            Math.max(0, ...x.Children().map((y) => y.Children().length))]));""")[0]
+    row, look, third, wide = high('.MwRow'), high('.MwLook') + 4, high('.MwThird .MwRow'), high('#MwOptions .MwCheck')
+    need = sum({'MwLook': look, 'MwRow': row, 'MwHalves': third * lines, 'MwCheck': wide}[kind] for kind, lines in kinds)
+    assert kinds[-1][0] == 'MwCheck' and need + 8 <= high('#MwPageOverlay'), (need, kinds)
+    whole, preview = high('#MwOptions'), high('#MwPreview')
+    assert 2 * 34 + preview + high('#MwPageOverlay') <= whole
 
 
 def test_a_clean_picture_has_no_words_on_it():
     """neither name, dead nor marks"""
     style = (ROOT / 'ui' / 'multiwatch.css').read_text(encoding='utf-8')
     gone = {name for rule in re.findall(r'([^{}]+)\{ visibility: collapse; \}', style) for name in re.findall(r'\.MwClean (#\w+)', rule)}
-    assert {'#MwName', '#MwNote', '#MwMark', '#MwWhole'} <= gone
-
-
-def test_size_by_key_while_the_main_view_is_the_active_one(ui):
-    """the main view has no size of its own, so it is the first window's"""
-    out = ui("const wide = () => views()[0].place[2]; const before = wide(); key('t'); key('q'); out.push(wide() !== before, notice())", {'keys': {'size': 'q'}})
-    assert out == [True, '']
+    assert {'#MwInside', '#MwNote', '#MwMark', '#MwWhole'} <= gone
 
 
 def test_the_views_go_on_without_the_panel_of_the_crosshair(ui):
@@ -781,24 +976,9 @@ def test_the_views_go_on_without_the_panel_of_the_crosshair(ui):
     assert ui("const sight = find('MwSight', 1); sight.DeleteAsync(); wait(0.3); pick(9); out.push(players()); key('n'); out.push(players().length)") == [[9], 2]
 
 
-def test_what_is_at_the_right_edge_stands_below_our_own_spectator_box(ui):
-    """the game's damage report starts 250 from the top, our buttons 90 below it"""
-    out = ui(BOX + """const at = () => [find('CitadelHudDamageReport').style.marginTop, find('MwOpen').style.margin];
-        out.push(at());
-        find('MwBox').size = [448, 405]; wait(1); out.push(at());
-        find('MwBox').size = [448, 100]; wait(1); out.push(at());""", {'window': {'box': 'own', 'open': False}})
-    assert out == [[None, None], ['360px', '450px 22px 0px 0px'], ['250px', None]]
-
-
 def test_our_own_spectator_box_is_not_in_a_split_screen_or_a_clean_picture(ui):
     code = BOX + "key('l'); wait(1); out.push(box()); key('l'); wait(1); out.push(box()); key('r'); wait(1); out.push(box());"
     assert ui(code, {'window': {'box': 'own'}, 'keys': {'clean': 'r'}}) == [[False, False], [False, True], [False, False]]
-
-
-@pytest.mark.parametrize('part, panel', [('name', 'MwBoxName'), ('state', 'MwBoxState'), ('setups', 'MwBoxSetups'), ('keys', 'MwBoxOurs'), ('game_keys', 'MwBoxGames')])
-def test_every_part_of_our_own_spectator_box_can_be_left_out(ui, part, panel):
-    code = BOX + "out.push(['MwBoxName', 'MwBoxState', 'MwBoxSetups', 'MwBoxOurs', 'MwBoxGames'].filter((id) => !find(id).visible));"
-    assert ui(code, {'window': {'box': 'own', 'box_' + part: False}}) == [[panel]]
 
 
 @pytest.mark.parametrize('off, seen', [('', ['button_hints_container', 'gun', 'dash', 'progress', 'progress']), ('crosshair', ['dash', 'progress', 'progress']),
@@ -820,42 +1000,60 @@ def test_swap(ui):
     assert ui("key('n'); key('x'); out.push(root.attributes.mw_main, players()); key('l'); key('x'); out.push(players())") == [3, [2, 1], [1, 2, 3]]
 
 
+def test_parts_of_a_split_screen_change_places_by_dragging(ui):
+    """the picture of one part dropped on another; the main view trades the player for it; dropped where it was, nothing happens"""
+    out = ui("""key('n'); key('l'); const now = () => out.push(views().map((v) => [v.player, ...v.place.slice(0, 2)])), onto = (k, to) => { const [x, y, w, h] = views()[to].place; pull(find('MwPicture', k), x + w / 2 - 1000, y + h / 2 - 1000); wait(0.3); now(); };
+        now(); onto(1, 2); onto(2, 2); onto(1, 0)""")
+    first, exchanged, same, traded = out
+    assert first == [[1, 0, 0], [2, 960, 0], [3, 960, 540]]
+    assert exchanged == same == [[1, 0, 0], [2, 960, 540], [3, 960, 0]]
+    assert traded == [[2, 0, 0], [1, 960, 540], [3, 960, 0]]
+
+
 def test_next_player_leaves_out_those_on_the_screen(ui):
     assert ui("key('n'); key('t'); key('t'); key('period'); out.push(players()); key('comma'); key('comma'); out.push(players())") == [[4, 3], [12, 3]]
 
 
 def test_main_picture_is_whole_again_without_the_split_screen(ui):
     """also behind the menu, the shop and other parts of the game that need the whole screen"""
-    out = ui("""key('l'); const map = find('minimap_persp').style, state = () => out.push([root.attributes.mw_pane, find('gameplay_hud_alive').style.clip, map.uiScale, map.margin,
+    out = ui(NOW + """key('l'); const map = find('minimap_persp').style, look = () => out.push([root.attributes.mw_pane, find('gameplay_hud_alive').style.clip, map.uiScale, map.margin,
             find('CitadelHudGameAnnouncements').style.width]);
-        state(); for (const name of ['ShowEscapeMenu', 'HudHidden']) { hud.AddClass(name); wait(0.3); state(); hud.RemoveClass(name); wait(0.3); }
-        find('TopBar').AddClass('gShopOpen'); wait(0.3); state(); find('TopBar').RemoveClass('gShopOpen'); wait(0.3); state(); game(7); wait(0.3); state(); game(7); wait(0.3); state();
-        game(7); wait(0.3); key('l'); state()""")
+        look(); for (const name of ['ShowEscapeMenu', 'HudHidden']) { hud.AddClass(name); wait(0.3); look(); hud.RemoveClass(name); wait(0.3); }
+        find('TopBar').AddClass('gShopOpen'); wait(0.3); look(); find('TopBar').RemoveClass('gShopOpen'); wait(0.3); look(); order('tiles'); wait(0.3); look(); order('tiles'); wait(0.3); look();
+        order('tiles'); wait(0.3); key('l'); look()""")
     there, whole = [120 * 256 + 240, 'rect( 0%, 50%, 100%, 0% )', '60%', None, '50%'], [0, None, None, None, None]
     larger = [160 * 256 + 240, 'rect( 0%, 66.66666666666667%, 100%, 0% )', '60%', '0px 640px 0px 0px', '66.66666666666667%']
     assert out == [there, whole, whole, whole, there, larger, there, whole]
 
 
+def test_scoreboard_leaves_the_views_as_they_are(ui):
+    """Tab shows items and numbers of all players; the views stay under it, an open strip closes"""
+    out = ui(NOW + TOOLS + """key('l'); order('player 8 1'); const look = () => { wait(0.3); out.push([root.attributes.mw_pane, players(), hud.BHasClass('MwCovered'), hud.BHasClass('MwBoard'), !!strip()]); };
+        tool('MwLayout', 1); look(); find('TopBar').AddClass('gScoreboardOpen'); look(); find('TopBar').RemoveClass('gScoreboardOpen'); look();""")
+    before = [120 * 256 + 240, [1, 8], False]
+    assert out == [before + [False, True], before + [True, False], before + [False, False]]
+
+
 def test_game_knows_the_parts_of_the_split_screen(ui):
     """it gives all of them the same field of view; a window of its own has another one"""
-    out = ui("""const parts = () => out.push(root.children.slice(1, 4).map((w) => w.attributes.mw_part || 0));
-        key('n'); parts(); key('l'); parts(); game(7); wait(0.3); parts(); key('l'); parts()""")
+    out = ui(NOW + """const parts = () => out.push(root.children.slice(1, 4).map((w) => w.attributes.mw_part || 0));
+        key('n'); parts(); key('l'); parts(); order('tiles'); wait(0.3); parts(); key('l'); parts()""")
     size = lambda width, height: width * 256 + height
     assert out == [[0] * 3, [size(120, 120)] * 2 + [0], [size(80, 120)] * 2 + [0], [0] * 3]
 
 
 def test_health_bar_makes_room_for_the_hero_in_high_parts(ui):
     """the narrower a part, the further left the hero stands in it: the bar moves there too, above the souls, and stays in the picture"""
-    out = ui("""const bar = (k) => { const m = find('health_and_abilities_container', k).style.margin.split(' ').map(parseFloat); return [m[3], m[2]]; };
-        out.push(bar(1)); key('l'); out.push(bar(0), bar(1)); game(7); wait(0.3); out.push(bar(0), bar(1)); key('l'); out.push(bar(1))""")
+    out = ui(NOW + """const bar = (k) => { const m = find('health_and_abilities_container', k).style.margin.split(' ').map(parseFloat); return [m[3], m[2]]; };
+        out.push(bar(1)); key('l'); out.push(bar(0), bar(1)); order('tiles'); wait(0.3); out.push(bar(0), bar(1)); key('l'); out.push(bar(1))""")
     window, half, other_half, larger, narrow, again = out
     assert window == again == [195, 0] and half == other_half
     assert 195 > larger[0] > half[0] > narrow[0] > 0 and 0 < larger[1] < half[1] <= narrow[1] <= 80
 
 
 def test_window_is_moved_and_resized_and_stays_there(ui):
-    out = ui("""key('n'); const places = () => views().map((v) => v.place); out.push(places()); pull(find('MwTitle', 2), 100, 50); out.push(places()); pull(find('MwCornerBR', 2), 100, 0);
-        out.push(places()); pull(find('MwTitle', 1), -5000, 5000); out.push(places()); wait(1.1); out.push(root.attributes.mw_save); press('MwClose', 2); key('n'); out.push(places())""")
+    out = ui("""key('n'); const places = () => views().map((v) => v.place); out.push(places()); pull(find('MwPicture', 2), 100, 50); out.push(places()); pull(find('MwCornerBR', 2), 100, 0);
+        out.push(places()); pull(find('MwCalled', 1), -5000, 5000); out.push(places()); wait(1.1); out.push(root.attributes.mw_save); press('MwClose', 2); key('n'); out.push(places())""")
     (first, (x, y, w, h)), moved, resized, corner, line, again = out
     assert moved == [first, [x + 100, y + 50, w, h]]
     assert resized[0] == first and resized[1][:3] == [x + 100, y + 50, w + 100] and resized[1][3] > h
@@ -875,17 +1073,97 @@ def test_low_frame_rate_is_said_once(ui):
 
 
 def test_every_option_can_be_clicked(ui):
-    """and "Back to the settings" of all pages leaves nothing behind"""
-    out = ui("""const seen = (p) => !p || p.visible && seen(p.GetParent()); key('o'); const pages = find('MwOptions').FindChildrenWithClassTraverse('MwPage'), tabs = [...find('MwTabs').Children(), find('MwStartTab')];
-        tabs.forEach((tab, i) => { fire(tab); out.push(pages.map((p) => p.visible)); for (const b of pages[i].all().filter((p) => p.type.endsWith('Button') && seen(p))) { fire(b); if (b.BHasClass('MwKey')) world.keys.i(); } });
-        wait(1.1); out.push(JSON.parse(root.attributes.mw_save)); tabs.forEach((tab, i) => { fire(tab); for (let n = i ? 1 : 2; n; n--) fire(find('MwOptions').FindChildrenWithClassTraverse('MwReset')[0]); }); wait(1.1); out.push(JSON.parse(root.attributes.mw_save))""")
+    """and the way back to the settings of every page leaves nothing behind"""
+    out = ui(OPTION + """const seen = (p) => !p || p.visible && seen(p.GetParent()), all = () => find('MwOptions').all(), kept = () => { wait(1.1); out.push(JSON.parse(root.attributes.mw_save)); };
+        for (const w of root.children) w.attributes.mw_eye = '1 2 3 4 5'; key('o'); const pages = all().filter((p) => p.BHasClass('MwPage')), tabs = [find('MwStartTab'), ...find('MwTabs').Children()];
+        for (const tab of tabs) {
+            fire(tab); const page = pages.filter((p) => p.visible); out.push(page.map((p) => pages.indexOf(p)));
+            for (const b of page[0].all().filter((p) => p.type.endsWith('Button') && seen(p))) { fire(b); if (b.BHasClass('MwKey')) world.keys.i(); }
+        }
+        option('Overlay'); option('All scenes'); option('Souls'); kept(); press('MwAsWider'); press('MwAsWider');
+        option('Cameras'); for (let n = 0; n < 2; n++) fire(all().find((p) => p.id === 'MwDelete' && p.GetParent().BHasClass('MwCameraRow')));
+        option('Teams'); option('Reset this page'); option('Settings'); option('Reset this page'); option('Original scenes'); option('Click again: your own scenes will be gone'); kept();""")
     *shown, clicked, back = out
-    assert shown == [[i == k for k in range(len(shown))] for i in range(len(shown))]
-    assert set(clicked) - {'places'} == {'window', 'keys', 'show', 'setups', 'own'}
-    assert set(back) <= {'window', 'places', 'own'} and set(back.get('window', {})) <= {'x', 'y', 'width', 'guide'}        # the look made by hand can still be had
+    assert sorted(shown) == [[n] for n in range(6)]
+    assert set(clicked) - {'places'} == {'window', 'keys', 'show', 'setups', 'cameras', 'teams'}
+    assert set(back) <= {'window'}
 
 
 OPTION = "const option = (text) => fire(find('MwOptions').all().find((p) => p.text === text)), places = () => out.push(views().map((v) => v.place));"
+
+
+LOBBY = """hud.RemoveClass('replay_playback'); hud.RemoveClass('joined_team');
+    Object.assign(root.attributes, { mw_blocked: 1, mw_main: 0, mw_players: 0 });"""
+
+
+@pytest.mark.parametrize('first_main', [0, 4], ids=['camera arrives last', 'hero arrives last'])
+def test_pip_on_joining_a_live_spectator_slot(ui, first_main):
+    """Start at team selection, without ever entering replay mode. Player 4 loads before player 9."""
+    out = ui(f"""const look = () => {{ wait(.3); out.push(players()); }};
+        root.attributes.mw_players = 1 << 3; look();
+        root.attributes.mw_blocked = 0; look();
+        hud.AddClass('joined_team'); root.attributes.mw_main = {first_main}; look();
+        root.attributes.mw_main = 4; root.attributes.mw_players |= 1 << 8; look();
+        root.attributes.mw_players = 0xfff; look();
+        root.attributes.mw_blocked = 1; look();
+        root.attributes.mw_main = 9; root.attributes.mw_blocked = 0; look();
+        out.push(hud.BHasClass('MwLive'), world.commands.filter((c) => c.startsWith('spec_')));""", before=LOBBY)
+    assert out == [[], [], [4], [9], [9], [], [1], True, []]
+
+
+def test_takes_the_spectator_seat_by_itself(ui):
+    """The hero buttons are never pressed, "Spectate" only while it can be seen, and again only if the first press did nothing."""
+    out = ui("""const seat = new Panel('Button', hud, 'spectate', { class: 'JoinTeamButton SpectateButton' });
+        new Panel('Button', hud, 'hero', { class: 'JoinTeamButton' });
+        const look = (seconds) => { wait(seconds); out.push(world.activated.length); };
+        seat.visible = false; look(1);
+        seat.visible = true; look(1);
+        look(2);
+        hud.AddClass('joined_team'); look(5);
+        out.push(world.activated.every((id) => id === 'spectate'));""", before=LOBBY)
+    assert out == [0, 1, 2, 2, True]
+
+
+def test_live_windows_only_replace_automatic_duplicates(ui):
+    """An incomplete roster can temporarily fill several windows with the same hero. A later manual comparison must stick."""
+    out = ui("""hud.AddClass('joined_team');
+        Object.assign(root.attributes, { mw_blocked: 0, mw_main: 1, mw_players: 3 }); wait(.3);
+        out.push(players()); root.attributes.mw_players = 0xfff; wait(.3); out.push(players());
+        pick(7); root.attributes.mw_main = 7; wait(1.5); out.push(players());""", {'window': {'views': 3}}, before=LOBBY)
+    assert out == [[2, 2, 2], [2, 3, 4], [7, 3, 4]]
+
+
+def test_observer_library_follows_the_live_hud_and_dock(ui, tmp_path):
+    """Run the actual controls and pass their panel attributes to a separate host linked to the observer DLL."""
+    folder = ROOT / 'observer'
+    built = subprocess.run(['cmd', '/c', str(folder / 'build.bat'), str(tmp_path)], capture_output=True, text=True)
+    if built.returncode == 2 and 'Install the Visual Studio' in built.stdout:
+        pytest.skip('no Visual Studio')
+    assert built.returncode == 0, built.stdout + built.stderr
+    script = (folder / 'panorama.js').read_text(encoding='utf-8') + '\n' + (ROOT / 'tests/observer_ui.js').read_text(encoding='utf-8')
+    [snapshots] = ui(script, before="hud.RemoveClass('replay_playback');")
+
+    def run(name):
+        layout = snapshots[name]
+        args = [layout[key] for key in ('visible', 'pane', 'sound', 'show_hud')]
+        args += [panel[key] for panel in layout['slots'] for key in ('wanted', 'free', 'part')]
+        result = subprocess.run([tmp_path / 'observer_check.exe', *map(str, args)], capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+        # status, panel mask, listener, followed by (panel, camera player, HUD player, free mode, part) per draw
+        return [tuple(map(int, line.split())) for line in result.stdout.splitlines()]
+
+    tile = 80 * 256 + 120
+    assert run('pip') == [(0, 3, 0), (0, 1, 1, 0, 0), (1, 7, 7, 0, 0)]
+    six = [(k, k+1, k+1, 0, tile) for k in range(6)]
+    assert run('six') == [(0, 63, 0), *six]
+    assert run('menu') == [(1, 0, 0)]
+    six[2] = (2, 9, 9, 0, tile)
+    assert run('changed') == [(0, 63, 2), *six]
+    six[2] = (2, 0, 0, 2, tile)
+    assert run('free') == [(0, 63, 2), *six]
+    assert run('gap') == [(0, 61, 3), (0, 1, 0, 0, 30840), (2, 9, 0, 0, 30840),
+                          (3, 4, 0, 0, tile), (4, 5, 0, 0, tile), (5, 6, 0, 0, tile)]
+    assert run('closed') == [(1, 0, 0)]
 
 
 def test_nobody_is_twice_on_a_split_screen(ui):
@@ -898,12 +1176,12 @@ def test_nobody_is_twice_on_a_split_screen(ui):
 
 def test_windows_come_back_where_they_were(ui):
     """also after the first one was closed, whose place the next new window gets"""
-    first, moved, left, line, again = ui(OPTION + """key('n'); places(); pull(find('MwTitle', 2), -300, 200); places(); press('MwClose', 1); places();
+    first, moved, left, line, again = ui(OPTION + """key('n'); places(); pull(find('MwPicture', 2), -300, 200); places(); press('MwClose', 1); places();
         wait(1.1); out.push(root.attributes.mw_save); key('n'); places()""")
     assert left == [moved[1]] != [first[1]] and again == moved
     assert ui(OPTION + 'places()', kept=line) == [left]
     assert ui(OPTION + "key('n'); key('l'); press('MwClose', 1); key('l'); places()") == [first[:1]], 'a split screen has no windows to move'
-    assert ui(OPTION + "key('n'); press('MwClose', 1); key('o'); option('Views'); option('Reset this page'); places()") == [first[:1]]
+    assert ui(OPTION + "key('n'); press('MwClose', 1); key('o'); option('Settings'); option('Original scenes'); option('Click again: your own scenes will be gone'); places()") == [first[:1]]
 
 
 def test_a_smaller_screen_leaves_the_places_as_they_were(ui):
@@ -913,14 +1191,8 @@ def test_a_smaller_screen_leaves_the_places_as_they_were(ui):
     assert not {'x', 'y', 'width', 'window_2'} & {name for group in json.loads(line).values() for name in group}
 
 
-def test_pictures_stay_where_they_are_without_the_title_bar(ui):
-    """also those of windows that are closed at the moment"""
-    before, after = ui(OPTION + "key('n'); pull(find('MwTitle', 2), 300, 200); places(); press('MwClose', 2); key('o'); option('Never'); key('n'); places()", {'window': {'bar': 'always'}})
-    assert len(before) == 2 and after == [[x, y + 30, w, h - 30] for x, y, w, h in before]
-
-
 def test_a_held_window_is_let_go_when_the_split_screen_comes(ui):
-    out = ui(OPTION + """const bar = find('MwTitle', 1); bar.hover = true; world.mouse = [1000, 1000]; bar.events.onmousedown(); wait(0.1); world.mouse = [700, 1100]; wait(0.1);
+    out = ui(OPTION + """const held = find('MwPicture', 1); held.hover = true; world.mouse = [1000, 1000]; held.events.onmousedown(); wait(0.1); world.mouse = [700, 1100]; wait(0.1);
         out.push(hud.BHasClass('MwDragging')); key('l'); out.push(hud.BHasClass('MwDragging')); places()""")
     assert out[:2] == [True, False] and out[2:] == ui(OPTION + "key('l'); places()")
 
@@ -928,11 +1200,6 @@ def test_a_held_window_is_let_go_when_the_split_screen_comes(ui):
 def test_the_map_follows_the_shape_of_the_screen(ui):
     out = ui("const right = () => out.push(px(find('minimap_persp').style.margin)[1]); key('l'); right(); hud.size = root.size = [3360, 1440]; wait(0.3); right()", {'window': {'tiles': 'main'}})
     assert out == [640, 840]
-
-
-def test_remark_follows_the_bar(ui):
-    out = ui(OPTION + "const top = () => out.push(parseFloat(find('MwNote', 1).style.margin)); key('l'); top(); option('Inside'); top()")
-    assert out[1] == out[0] + 34
 
 
 @pytest.mark.parametrize('across', [1440, 1350])
@@ -948,7 +1215,7 @@ def test_the_map_covers_no_abilities_on_a_narrow_screen(ui, across):
 
 def test_notice_can_be_switched_off_and_on(ui):
     """nothing more once it is off, nothing about fewer pictures once it is on again"""
-    out = ui(OPTION + """let on = true; const notices = () => option((on = !on) ? 'All' : 'No warnings'); key('o'); option('Views'); root.attributes.mw_time = 10000; wait(3); key('n'); notices(); wait(4); out.push(notice()); wait(4); out.push(notice());
+    out = ui(OPTION + """const notices = () => option('Messages'); key('o'); option('Settings'); root.attributes.mw_time = 10000; wait(3); key('n'); notices(); wait(4); out.push(notice()); wait(4); out.push(notice());
         key('n'); key('n'); notices(); out.push(notice()); press('MwClose', 1); out.push(notice()); key('n'); key('n'); out.push(notice())""")
     assert 'before' not in out[0] and out[1:4] == [''] * 3 and out[4] == 'The game now draws 6 pictures instead of 5, so the frame rate drops.'
 
@@ -973,15 +1240,15 @@ def test_setups_by_number_and_one_after_the_other(ui):
     assert out == [0, 1, 2, 1, 3, 3, 2, 3, 2]
 
 
-def test_a_saved_setup_brings_everything_back(ui):
-    """places, players, sound, HUD and standing cameras; also after a restart, and only the players where they were asked for"""
-    make = NOW + """key('n'); pull(find('MwTitle', 1), -300, 200); pick(7); key('e'); key('h'); key('t'); key('f'); const which = root.children.findIndex((w) => w.attributes.mw_free);
+def test_a_saved_scene_brings_everything_back(ui):
+    """places, sound, HUD, standing cameras and who was fixed; also after a restart"""
+    make = NOW + """key('n'); pull(find('MwPicture', 1), -300, 200); pick(7); key('e'); key('h'); key('t'); key('f'); const which = root.children.findIndex((w) => w.attributes.mw_free);
         root.children[which].attributes.mw_eye = '1.5 -20 300 10 -90'; wait(0.3); """
     look = "out.push([players(), areas(), sound(), free().map((f) => f > 0), JSON.parse(root.attributes.mw_state).hud]);"
-    before, off, after, line = ui(make + "state();" + look + "order('setup save players'); key('f5');" + look + "game(207); wait(0.2);" + look + "wait(1.1); out.push(root.attributes.mw_save)")
+    before, off, after, line = ui(make + "state();" + look + "order('setup save'); order('source 1 7'); key('f5');" + look + "game(207); wait(0.2);" + look + "wait(1.1); out.push(root.attributes.mw_save)")
     assert off[0] == [] and after == before and before[2] > 0 and True in before[3] and before[4] is False
-    setup = json.loads(line)['setups'][-1]
-    assert [bool(v.get('player')) for v in setup['views']].count(True) == 2 and [v['camera'] for v in setup['views'] if v.get('camera')] == ['1.5 -20 300 10 -90']
+    scene = json.loads(line)['setups'][-1]
+    assert [v.get('player') or 0 for v in scene['views']] == [0, 7, 0] and [v['camera'] for v in scene['views'] if v.get('camera')] == ['1.5 -20 300 10 -90']
     again = ui(NOW + "state(); game(207); wait(0.2);" + look, kept=line)
     assert again == [before]
 
@@ -999,16 +1266,15 @@ def test_a_team_setup_waits_for_the_portraits(ui, missing, meanwhile, there):
     assert out == [meanwhile, there]
 
 
-def test_a_setup_brings_the_sound_back_that_follows_the_active_view(ui):
-    """the view that was heard becomes the active one, and the sound goes on following"""
-    out = ui(NOW + "key('n'); out.push(sound()); order('setup save'); out.push(save().setups[6].sound); key('t'); out.push(sound()); order('setup 7'); out.push(sound()); key('t'); out.push(sound())",
-             {'window': {'sound_follows': True}})
-    assert out == [2, 2, 0, 2, 0]
+def test_a_scene_brings_the_sound_back_that_follows_the_active_view(ui):
+    out = ui(NOW + "key('n'); out.push(sound()); order('setup save'); out.push(save().setups[6].sound); key('e'); key('t'); out.push(sound()); order('setup 7'); key('t'); key('t'); out.push(sound()); key('t'); out.push(sound())",
+             {'window': {'sound': -1}})
+    assert out == [2, -1, 0, 2, 0]
 
 
 def test_no_more_setups_than_there_is_room_for(ui):
     out = ui(NOW + "for (let i = 0; i < 8; i++) game(15); out.push(save().setups.length, notice())")
-    assert out == [12, 'There are 12 setups already, more are not possible.']
+    assert out == [12, 'There are 12 scenes already, more are not possible.']
 
 
 def test_sound_of_a_view(ui):
@@ -1019,8 +1285,8 @@ def test_sound_of_a_view(ui):
 
 
 def test_sound_can_follow_the_chosen_view(ui):
-    out = ui(NOW + "key('n'); const now = () => out.push(sound()); now(); key('t'); now(); key('t'); now(); key('e'); now(); key('t'); now()", {'window': {'sound_follows': True}})
-    assert out == [2, 0, 1, 0, 0], 'a sound chosen by hand no longer follows'
+    out = ui(NOW + "key('n'); const now = () => out.push(sound()); now(); key('t'); now(); key('t'); now(); key('e'); now(); key('t'); now(); order('sound active'); now()", {'window': {'sound': -1}})
+    assert out == [2, 0, 1, 0, 0, 2], 'a sound chosen by hand no longer follows'
 
 
 def test_main_view_can_be_chosen_with_windows_too(ui):
@@ -1064,11 +1330,6 @@ def test_free_camera_and_main_view_trade_places_in_a_split_screen(ui):
 
 def test_other_keys_work_while_a_camera_is_steered(ui):
     assert ui(NOW + "key('f'); key('q'); out.push(hud.BHasClass('MwHudOff'), free()[1])", {'keys': {'hud': 'q'}}) == [True, 2]
-
-
-def test_ctrl_flies_down_and_shows_no_buttons_then(ui):
-    ctrl = "const ctrl = (on) => { root.attributes.mw_ctrl = on; wait(0.3); out.push(world.commands.filter((c) => c === 'hud_free_cursor 1').length); }; "
-    assert ui(ctrl + "ctrl(1); ctrl(0); key('f'); ctrl(1); ctrl(0); key('f'); ctrl(1)", {'window': {'buttons': 'ctrl'}}) == [1, 1, 1, 1, 2]
 
 
 DEAD = """const die = (n, on = true) => hud.all().filter((p) => p.attributes.mw_slot === n).forEach((p) => p.SetHasClass('Dead', on)), main = () => root.attributes.mw_main;
@@ -1124,9 +1385,135 @@ def test_a_free_camera_becomes_the_main_view(ui):
     assert out == [['spec_mode 4', 'spec_goto 1 2 3 4 5'], 0, [1], [0, 0]]
 
 
+CAMERAS = NOW + "for (const [k, w] of root.children.entries()) w.attributes.mw_eye = `${k} 20 300 5 90`; const at = (k) => [free()[k], root.children[k].attributes.mw_goto || '', state().views[k].camera];"
+
+
+@pytest.mark.parametrize('save, forward, back', [("key('1')", "key('2')", "key('3')"), ('game(23)', 'game(21)', 'game(22)'), ("order('camera save')", "order('camera next')", "order('camera previous')")])
+def test_saved_cameras_one_after_the_other(ui, save, forward, back):
+    """for the active view; from the one it stands at, round and round"""
+    out = ui(CAMERAS + f"""{forward}; out.push(notice()); {save}; out.push(notice()); root.children[1].attributes.mw_eye = '7 7 7 7 7'; {save};
+        for (const go of [() => {forward}, () => {forward}, () => {forward}, () => {back}]) {{ go(); out.push(at(1)); }}""", {'keys': {'camera_save': '1', 'camera_next': '2', 'camera_previous': '3'}})
+    first, second = [1, '1 20 300 5 90', 1], [1, '7 7 7 7 7', 2]
+    assert out == ['No camera is saved yet.', 'Camera 1 saved', first, second, first, second]
+
+
+def test_a_view_stands_still_before_its_camera_is_sent_somewhere(ui):
+    """a picture between the two would put the camera back to the player, and it would stay there"""
+    out = ui(CAMERAS + """order('camera save 1'); const w = root.children[1], set = w.SetAttributeString;
+        w.SetAttributeString = function (name, value) { if (name === 'mw_goto') out.push(this.attributes.mw_free || 0); set.call(this, name, value); };
+        order('camera 1 1'); out.push(at(1));""")
+    assert out == [1, [1, '1 20 300 5 90', 1]]
+
+
+def test_a_saved_camera_for_the_main_view(ui):
+    """the game's own free camera goes there; with the next player it is no longer at the camera"""
+    out = ui(CAMERAS + "order('camera save 1'); order('camera 1 0'); out.push(world.commands.slice(-2), state().views[0].camera); order('player 5 0'); out.push(root.attributes.mw_main, state().views[0].camera)")
+    assert out == [['spec_mode 4', 'spec_goto 1 20 300 5 90'], 1, 5, 0]
+
+
+def test_a_view_that_is_steered_away_is_no_longer_at_its_camera(ui):
+    out = ui(CAMERAS + "order('camera save'); game(301); out.push(state().views[1].camera); key('f'); out.push(state().views[1].camera); root.children[1].attributes.mw_eye = '1 20 300 5 97'; wait(0.3); out.push(state().views[1].camera, free()[1] > 1)")
+    assert out == [1, 1, 0, True]
+
+
+def test_cameras_are_changed_by_orders(ui):
+    """whoever stands at a camera stays there when it goes elsewhere or is deleted; the numbers of the others stay"""
+    out = ui(CAMERAS + """const list = () => [state().cameras, save().cameras.map((c) => c.at)]; order('camera save 0'); order('camera save 1'); order('cameraname 2 ' + Buffer.from('Süd').toString('hex')); out.push(list());
+        order('camera 1 1'); order('camera update 1 0'); root.children[0].attributes.mw_eye = '9 9 9 9 9'; order('camera update 1 0'); out.push(list()[1], at(1).slice(1)); order('camera 2 1'); order('camera delete 2'); out.push(at(1)); order('camera save 1'); order('cameraname 1'); out.push(list()[0]);""")
+    names = [{'n': 1, 'name': 'Camera 1', 'key': ''}, {'n': 2, 'name': 'Süd', 'key': ''}]
+    assert out == [[names, ['0 20 300 5 90', '1 20 300 5 90']], ['9 9 9 9 9', '1 20 300 5 90'], ['0 20 300 5 90', 0], [1, '1 20 300 5 90', 0], [names[0], {**names[1], 'name': 'Camera 2'}]]
+
+
+def test_a_camera_that_cannot_be_saved(ui):
+    """without a place, and beyond the last number"""
+    out = ui(NOW + "order('camera save'); out.push(notice()); root.children[1].attributes.mw_eye = '1 2 3 4 5'; for (let i = 0; i < 25; i++) order('camera save'); out.push(save().cameras.length, notice(), root.attributes.mw_order_refused === root.attributes.mw_order_done)")
+    assert out == ['This view has no place yet.', 24, 'There are 24 cameras already, more are not possible.', True]
+
+
+@pytest.mark.parametrize('by_hand, changed', [
+    ("key('n')", True), ("key('l')", True), ("order('setup update'); pull(find('MwPicture', 1), -300, 200)", True), ("order('sound 1')", True), ("order('set buffs')", True), ("order('camera save'); order('camera 1')", True),
+    ("order('source 1 7'); order('player 8 1')", True), ("order('source 1 7')", False), ("order('player 7 1')", False), ("order('look scene buffs off'); order('look 1 border 3')", False)])
+def test_a_scene_that_was_changed_by_hand(ui, by_hand, changed):
+    """it stays the one in use; saving it or choosing it again ends the change"""
+    for end in ('setup update', 'setup 2'):
+        assert ui(CAMERAS + f"const now = () => out.push([state().setup, state().changed]); {by_hand}; now(); order('{end}'); now()") == [[2, changed], [2, False]]
+
+
+def test_saving_keeps_what_a_scene_says_about_its_views(ui):
+    """over a scene: a chosen player stays chosen, now the one who is there; whoever is there stays that; a camera stays that camera, any other place is kept. A new scene chooses no player"""
+    out = ui(CAMERAS + """const now = () => out.push(state().setups[state().setup - 1].sources, state().setup); for (let i = 0; i < 3; i++) key('n'); order('setup update');
+        order('source 1 7'); order('camera save 3'); order('source 3 c1'); now(); order('free 4'); order('player 8 1'); order('setup update'); now(); out.push(save().setups[1].views[4].camera); order('setup save'); now()""")
+    assert out == [[0, 7, 0, 'c1', 0], 2, [0, 8, 0, 'c1', 'free'], 2, '4 20 300 5 90', [0, 0, 0, 'c1', 'free'], 7]
+
+
+def test_a_deleted_scene_leaves_the_screen_as_it_is(ui):
+    out = ui(NOW + """order('setup 4'); order('look scene buffs off'); order('look 1 border 5'); const now = () => JSON.stringify([players(), areas(), sound(), root.children.map((w) => [w.BHasClass('MwNo_buffs'), w.style.border])]), before = now();
+        order('setup delete 1'); out.push(state().setup); order('setup delete 3'); out.push(now() === before, state().setup, state().changed, state().setups.length)""")
+    assert out == [3, True, 0, False, 4]
+
+
+def test_names_from_the_dock(ui):
+    """without one it is called by its number"""
+    out = ui(NOW + "const name = () => state().setups[1].name; order('setupname 2 ' + Buffer.from('Lane é').toString('hex')); out.push(name()); order('setupname 2'); out.push(name()); order('setupname 2 4'); order('setupname 9 41'); out.push(name(), root.attributes.mw_order_refused === root.attributes.mw_order_done)")
+    assert out == ['Lane é', 'Scene 2', 'Scene 2', True]
+
+
+LOOKS = NOW + TOOLS + """const box = find('MwOptions'), page = () => box.FindChildrenWithClassTraverse('MwPage').find((p) => p.visible), by = (text) => page().all().find((p) => p.text === text);
+    const click = (text) => fire(by(text).BHasClass('MwCheck') ? by(text) : by(text).GetParent()), off = (part) => inUse().map((k) => Number(root.children[k].BHasClass('MwNo_' + part))).join('');"""
+
+
+def test_looks_of_scenes_and_of_single_views(ui):
+    """a value of its own stays, whatever is chosen for a wider level; a key or `set` is only for now"""
+    out = ui(LOOKS + """const say = (...orders) => { orders.forEach(order); out.push(off('buffs')); }; key('n'); say('setup update'); say('look 1 buffs off'); say('look all buffs off', 'look all buffs on'); say('look scene buffs off'); say('look 1 buffs on');
+        say('setup 4'); say('setup 2'); say('set buffs on'); say('setup 2'); say('reset 1'); say('reset scene')""")
+    assert out == ['00', '10', '10', '11', '01', '000', '01', '00', '01', '11', '00']
+
+
+def test_hud_and_frame_of_a_single_view(ui):
+    out = ui(NOW + """key('n'); const now = () => out.push([1, 2].map((k) => root.children[k]).map((w) => [w.BHasClass('MwHudOff'), w.style.border, w.style.boxShadow.slice(0, 9)])); order('look scene border 2'); order('look scene bordercolor ff0000'); now();
+        for (const text of ['hud off', 'border 4', 'bordercolor 69e799', 'shadow off']) order('look 1 ' + text); now()""")
+    assert out == [[[False, '2px solid #FF0000', '#000000CC']] * 2, [[True, '4px solid #69E799', '#00000000'], [False, '2px solid #FF0000', '#000000CC']]]
+
+
+def test_page_of_the_look(ui):
+    """for all scenes, for this one or for a single view; what has a value of its own is marked, and the arrow takes it back"""
+    out = ui(LOOKS + """key('n'); order('setup update'); key('o'); fire(find('MwTabs').GetChild(1)); const undo = () => fire(find('MwAsWider')), now = () => out.push([off('buffs'), by('Buffs').checked, by('Buffs').BHasClass('MwDiffers'), find('MwAsWider').visible]);
+        now(); click('2'); click('Buffs'); now(); click('This scene'); now(); click('All scenes'); now(); click('2'); undo(); now(); click('This scene'); click('Buffs'); now(); undo(); now();
+        click('All scenes'); click('Souls'); out.push(off('souls')); undo(); out.push(off('souls')); undo(); out.push(off('souls'))""")
+    assert out == [['00', True, False, False], ['10', False, True, True], ['10', True, False, False], ['10', True, True, True], ['00', True, False, False], ['11', False, True, True], ['00', True, False, False], '11', '11', '00']
+
+
+def test_the_look_of_a_view_is_one_click_away(ui):
+    out = ui(LOOKS + """key('n'); order('setup update'); tool('MwLook', 2); out.push(page().id, ['All scenes', 'This scene', '1', '2', '3'].filter((text) => by(text).GetParent().BHasClass('MwOn'))); click('Buffs'); out.push(off('buffs')); press('MwLook', 2); out.push(box.visible)""")
+    assert out == ['MwPageOverlay', ['3'], '01', False]
+
+
+def test_the_page_of_the_look_offers_only_what_changes_something(ui):
+    """the main view beside windows is the game's own picture; the box of the game is there once, not for every view"""
+    out = ui(LOOKS + """key('o'); fire(find('MwTabs').GetChild(1)); const seen = (p) => !p || p === box || p.visible && seen(p.GetParent()), now = () => out.push(['Name at abilities', 'Buffs', 'Shadow', 'Spectator box'].filter((text) => seen(by(text))));
+        now(); click('1'); now(); click('2'); now(); key('l'); click('1'); now()""")
+    assert out == [['Name at abilities', 'Buffs', 'Shadow', 'Spectator box'], ['Name at abilities'], ['Name at abilities', 'Buffs', 'Shadow'], ['Name at abilities', 'Buffs']]
+
+
+def test_page_of_the_cameras(ui):
+    """+ saves the place of the active view, a click on the number brings it there; so does its key; another place for a camera, and deleting it, need a second click"""
+    out = ui(CAMERAS + """key('o'); fire(find('MwTabs').GetChild(2)); const add = find('MwAddCamera'), rows = find('MwCameras').Children(), hint = add.GetParent().Children().find((p) => p.type === 'Label'), part = (i, c) => rows[i].FindChildTraverse(c), kept = () => save().cameras || [];
+        const now = () => out.push([rows.filter((r) => r.visible).length, hint.visible]); now(); fire(add); wait(0.3); now(); root.children[1].attributes.mw_eye = '5 5 5 5 5'; wait(0.3); fire(rows[0].GetChild(0)); wait(0.3); out.push(at(1), rows[0].BHasClass('MwOn'));
+        const name = rows[0].GetChild(1); name.text = ' Mid '; name.events.oninputsubmit(); fire(rows[0].GetChild(2)); key('y'); out.push(kept()); root.children[1].attributes.mw_eye = '6 6 6 6 6'; fire(part(0, 'MwSaveAgain')); out.push(kept()[0].at); fire(part(0, 'MwSaveAgain')); out.push(kept()[0].at);
+        root.children[1].attributes.mw_eye = '7 7 7 7 7'; key('y'); out.push(at(1)); fire(part(0, 'MwDelete')); out.push(kept().length); fire(part(0, 'MwDelete')); wait(0.3); now()""")
+    assert out == [[0, True], [1, False], [1, '1 20 300 5 90', 1], True, [{'number': 1, 'name': 'Mid', 'key': 'y', 'at': '1 20 300 5 90'}], '1 20 300 5 90', '6 6 6 6 6', [1, '6 6 6 6 6', 1], 1, [0, True]]
+
+
+def test_a_view_of_the_scene_gets_its_source_and_sound_on_the_page(ui):
+    out = ui(SETUPS_PAGE + STRIP + """const halves = find('MwPageScenes').FindChildrenWithClassTraverse('MwHalf'), view = (i) => halves[i % 2].Children()[i >> 1], source = (i) => view(i).FindChildrenWithClassTraverse('MwWord')[0], said = () => [source(1).GetChild(0).text, players(), state().setups[1].sources];
+        fire(source(1)); fire(heads()[6]); wait(0.3); out.push(...said()); fire(source(1)); fire(shelf()[0]); wait(0.3); out.push(...said());
+        fire(view(1).FindChildrenWithClassTraverse('MwButton').pop()); out.push(sound()); fire(find('MwPageScenes').all().find((p) => p.text === 'Sound: always the active view').GetParent()); out.push(state().sound_active)""")
+    assert out == ['Hero 7', [7], [0, 7], 'Any player', [7], [0, 0], 1, True]
+
+
 def test_only_the_pictures(ui):
-    """no bar, no button, no message; the keys go on working"""
-    out = ui("world.pointer = true; root.attributes.mw_cursor = 1; key('r'); const bare = () => hud.BHasClass('MwBar_never') && hud.BHasClass('MwClean') && !find('MwEdgeGear').visible; out.push(bare(), notice()); key('n'); out.push(players(), notice()); key('r'); out.push(bare(), notice() !== '')",
+    """no button, no message; the keys go on working"""
+    out = ui("root.attributes.mw_cursor = 1; key('r'); const bare = () => hud.BHasClass('MwClean') && !find('MwMainTools').visible && !find('MwTools', 1).visible; out.push(bare(), notice()); key('n'); out.push(players(), notice()); key('r'); out.push(bare(), notice() !== '')",
              {'keys': {'clean': 'r'}})
     assert out == [True, '', [2, 3], '', False, False]
 
@@ -1149,28 +1536,36 @@ def test_no_message_at_all(ui):
 
 
 @pytest.mark.parametrize('given, there', [
-    ('player 5 1', [[1, [5]], 0]), ('player 5 0', [[5, [2]], 0]), ('main 1', [[2, [1]], 0]), ('sound 1', [[1, [2]], 1]), ('setup 5', [[1, [1, 2, 3, 4, 5, 6]], 0]),
+    ('player 5 1', [[1, [5]], 0]), ('player 5 0', [[5, [2]], 0]), ('main 1', [[2, [1]], 0]), ('sound 1', [[1, [2]], 1]), ('sound active', [[1, [2]], 1]), ('setup 5', [[1, [1, 2, 3, 4, 5, 6]], 0]),
     ('add', [[1, [2, 3]], 0]), ('windows', [[1, []], 0]), ('close 1', [[1, []], 0]), ('split', [[1, [1, 2]], 0]), ('select 0', [[1, [2]], 0]), ('next', [[1, [3]], 0]),
-    *[(text, [[1, [2]], 0]) for text in ('', 'player', 'player 99 1', 'player 5 9', 'setup 99', 'setup update', 'close 0', 'main 7', 'sound 9', 'toString', 'constructor', '__proto__', 'player 5 1x')]])
+    ('layout equal', [[1, [1, 2]], 0]), ('views 3', [[1, [2, 3, 4]], 0]), ('views 0', [[1, []], 0]), ('source 1 7', [[1, [7]], 0]), ('source 0 5', [[5, [2]], 0]),
+    *[(text, [[1, [2]], 0]) for text in ('', 'player', 'player 99 1', 'player 5 9', 'setup 99', 'setup update 99', 'setup delete', 'setup delete 99', 'close 0', 'main 7', 'sound 9', 'toString', 'constructor',
+                                         '__proto__', 'player 5 1x', 'layout', 'layout round', 'views 6', 'source 1', 'source 1 99', 'source 1 c3', 'source 9 1', 'camera 3', 'camera delete 3', 'camera update 3',
+                                         'look all', 'look all jump', 'look 9 health', 'look here health', 'look all border 9', 'style 9', 'style full here', 'reset', 'reset 9')]])
 def test_orders_of_the_dock(ui, given, there):
     """what makes no sense is left out, and every order is answered once"""
     out = ui(NOW + f"order({json.dumps(given)}); out.push([root.attributes.mw_main, players()], sound(), root.attributes.mw_order_done, root.attributes.mw_order_refused || 0)")
     assert out == [*there, 1, int(there == [[1, [2]], 0] and given != 'select 0')]
 
 
-@pytest.mark.parametrize('orders, group, name, value', [
-    (['set buffs'], 'show', 'buffs', False), (['set buffs', 'set buffs'], 'show', 'buffs', True), (['set crosshair off'], 'show', 'crosshair', False), (['set stamina on'], 'show', 'stamina', True),
-    (['set activeitems off'], 'show', 'active_items', False), (['set hud off'], 'window', 'hud', False), (['set border 0'], 'window', 'border', 0), (['set border 8'], 'window', 'border', 8),
-    (['set border'], 'window', 'border', 0), (['set border 3', 'set border', 'set border'], 'window', 'border', 3), (['set corners'], 'window', 'corners', 6),
-    (['set bordercolor team'], 'window', 'border_color', 'team'), (['set bordercolor 69e799'], 'window', 'border_color', '#69E799'), (['set bordercolor 69e79980'], 'window', 'border_color', '#69E79980'),
-    (['set bar inside'], 'window', 'bar', 'inside'), (['set bar'], 'window', 'bar', 'hover'), (['set insidecorner left'], 'window', 'inside_corner', 'left'),
-    (['set insidecorner', 'set insidecorner', 'set insidecorner'], 'window', 'inside_corner', 'outer'), (['set messages nowarnings'], 'window', 'messages', 'no_warnings')])
-def test_an_order_sets_an_option(ui, orders, group, name, value):
-    out = ui(NOW + ''.join(f'order({json.dumps(text)}); ' for text in orders) + f"out.push(state().options[{json.dumps(name.replace('_', ''))}], Object(save()[{json.dumps(group)}])[{json.dumps(name)}], root.attributes.mw_order_refused || 0)")
-    assert out == [value, None if value == build.CHOICES[group][name]['default'] else value, 0]       # only what differs is kept
+@pytest.mark.parametrize('orders, name, value', [
+    (['set buffs'], 'buffs', False), (['set buffs', 'set buffs'], 'buffs', True), (['set crosshair off'], 'crosshair', False), (['set stamina on'], 'stamina', True), (['set activeitems off'], 'activeitems', False),
+    (['set hud off'], 'hud', False), (['set border 0'], 'border', 0), (['set border 8'], 'border', 8), (['set border 8', 'set border'], 'border', 0), (['set border 8', 'set border', 'set border'], 'border', 8), (['set shadow'], 'shadow', False),
+    (['set bordercolor team'], 'bordercolor', 'team'), (['set bordercolor 69e799'], 'bordercolor', '#69E799'), (['set bordercolor 69e79980'], 'bordercolor', '#69E79980'), (['set box'], 'box', 'own')])
+def test_an_order_changes_the_look_for_now(ui, orders, name, value):
+    """all views look like that until another scene comes"""
+    out = ui(NOW + "const kept = JSON.stringify(save());" + ''.join(f'order({json.dumps(text)}); ' for text in orders) +
+             f"out.push(state().options.{name}, state().changed, kept === JSON.stringify(save()), root.attributes.mw_order_refused || 0); order('setup 2'); out.push(state().options.{name}, state().changed)")
+    before = {'border': 1, 'bordercolor': '#FFEFD740', 'box': 'game'}.get(name, True)
+    assert out == [value, value != before, True, 0, before, False]
 
 
-@pytest.mark.parametrize('given', ['set', 'set width 800', 'set open off', 'set split on', 'set sound 1', 'set constructor', 'set proto on', 'set border 9', 'set border 1x', 'set border 1 2',
+@pytest.mark.parametrize('given, group, name, value', [('set messages nowarnings', 'window', 'messages', 'no_warnings'), ('set buttons', 'window', 'buttons', False), ('set teamnames instead', 'teams', 'names', 'instead')])
+def test_an_order_sets_an_option(ui, given, group, name, value):
+    assert ui(NOW + f"order({json.dumps(given)}); out.push(save().{group}.{name}, state().options.{given.split()[1]})") == [value, value]
+
+
+@pytest.mark.parametrize('given', ['set', 'set width 800', 'set open off', 'set split on', 'set sound 1', 'set scene 3', 'set constructor', 'set proto on', 'set border 9', 'set border 1x', 'set border 1 2',
                                    'set buffs maybe', 'set buffs 1', 'set bordercolor', 'set bordercolor red', 'set bordercolor fff', 'set bar left', 'set activeitems off now'])
 def test_an_option_that_does_not_exist_changes_nothing(ui, given):
     out = ui(NOW + f"const before = [JSON.stringify(save()), state()]; order({json.dumps(given)}); out.push(before[0] === JSON.stringify(save()), JSON.stringify(before[1]) === JSON.stringify(state()), root.attributes.mw_order_refused)")
@@ -1178,9 +1573,144 @@ def test_an_option_that_does_not_exist_changes_nothing(ui, given):
 
 
 def test_the_dock_knows_every_option_that_is_seen(ui):
-    own = {'open', 'views', 'split', 'tiles', 'x', 'y', 'width', 'sound'}                         # these have orders of their own
+    own = {'open', 'views', 'split', 'tiles', 'x', 'y', 'width', 'sound', 'scene'}                # these have orders of their own
     seen = {name.replace('_', ''): rule['default'] for group in ('window', 'show') for name, rule in build.CHOICES[group].items() if name not in own}
-    assert ui(NOW + 'out.push(state().options)') == [{**seen, 'guide': False}]
+    assert ui(NOW + 'out.push(state().options)') == [{**seen, 'guide': False, 'teamnames': 'below', 'teamlogos': False}]
+
+
+# plates(): the names under the souls of the two teams, symbols(): the pictures there in place of the game's symbols, above(k): at the abilities of view k, as [player, logo, team]; None: nothing
+TEAMS = NOW + '''const hex = (name) => Buffer.from(name, 'utf8').toString('hex'), named = (n) => state().teams.map((team) => team.name);
+    const badge = (p) => p.visible === false ? null : ['player', 'logo', 'team'].map((part) => p.FindChildrenWithClassTraverse('MwTag_' + part)[0]).map((p) => !p || p.visible === false ? '' : p.text || p.style.backgroundImage || '');
+    const plates = () => front.FindChildrenWithClassTraverse('MwPlate').map((p) => p.visible ? p.text : null), symbols = () => { wait(1.1); return hud.FindChildrenWithClassTraverse('TeamIcon').map((p) => p.style.backgroundImage || null); };
+    const above = (k) => badge(k ? find('MwAbove', k) : find('MwAboveMain'));
+    '''
+RATS, CATS = '00112233445566aa', 'ffeeddccbbaa0011'
+LOGOS = [[RATS, 'Rats'], [CATS, 'Cats']]
+PICTURE = 'url("s2r://panorama/images/multiwatch/{}_png.vtex")'
+
+
+def test_names_of_the_teams(ui):
+    out = ui(TEAMS + '''out.push(plates());
+        order('team 1 ' + hex('Rats & Söhne 队')); out.push(plates(), named());
+        order('team 2 ' + hex('Cats')); out.push(plates());
+        order('set teamnames off'); out.push(plates(), named()); order('set teamnames instead');
+        order('team 1'); out.push(plates(), named(), save().teams.name_2);''')
+    assert out == [[None, None], ['Rats & Söhne 队', None], ['Rats & Söhne 队', ''], ['Rats & Söhne 队', 'Cats'], [None, None], ['Rats & Söhne 队', 'Cats'], [None, 'Cats'], ['', 'Cats'], 'Cats']
+
+
+def test_the_window_of_the_menu_hears_the_names_and_logos_of_the_teams(ui):
+    out = ui(TEAMS + f'''const lines = () => {{ wait(3); return world.commands.splice(0).filter((c) => c.includes('mw_teams')); }}; out.push(lines());
+        order('team 1 ' + hex('Söhne 队')); order('logo 2 {CATS}'); order('set teamnames instead'); order('set teamlogos on'); out.push(lines().pop(), lines());''', logos=LOGOS)
+    assert out == [['echo mw_teams below 0 - - - -'], f'echo mw_teams instead 1 {"Söhne 队".encode().hex()} - - {CATS}', []]          # only what is new
+    hears = re.search(r'/(\^echo mw_teams .*\$)/', (ROOT / 'ui/menu.js').read_text(encoding='utf-8'))[1]
+    assert all(re.match(hears, line) for line in (*out[0], out[1]))
+
+
+def test_logos_of_the_teams(ui):
+    out = ui(TEAMS + f'''out.push(state().logos); order('logo 1 {RATS}'); out.push(symbols());
+        order('logo 2 {CATS}'); order('team 2 ' + hex('Cats')); out.push(symbols(), plates());
+        order('set teamlogos off'); out.push(symbols()); order('set teamlogos on'); order('logo 1'); out.push(symbols(), state().teams.map((team) => team.logo));''', logos=LOGOS)
+    assert out == [LOGOS, [PICTURE.format(RATS), None], [PICTURE.format(RATS), PICTURE.format(CATS)], [None, 'Cats'], [None, None], [None, PICTURE.format(CATS)], ['', CATS]]
+
+
+def test_the_logo_of_the_amber_team_keeps_its_colours(ui):
+    """The game colours symbol and souls of the amber team dark together."""
+    out = ui(TEAMS + f'''const washes = () => {{ wait(1.1); return hud.FindChildrenWithClassTraverse('TeamIcon').map((p) => [p.GetParent(), ...p.GetParent().Children()].map((q) => q.style.washColor || null)); }};
+        order('logo 1 {RATS}'); order('logo 2 {CATS}'); out.push(washes()); order('logo 1'); out.push(washes());''', logos=LOGOS)
+    assert out == [[['none', '#201500', 'none'], [None, None, None]], [[None, None, None], [None, None, None]]]
+
+
+def test_a_logo_whose_file_is_gone_is_left_out(ui):
+    assert ui(TEAMS + 'out.push(symbols(), plates())', {'teams': {'logo_1': RATS, 'name_1': 'Rats', 'logos': True}}) == [[None, None], ['Rats', None]]
+
+
+@pytest.mark.parametrize('swap', ["order('teams swap')", 'game(20)', "key('f8')"])
+def test_the_teams_change_sides(ui, swap):
+    teams = {'name_1': 'Rats', 'name_2': '', 'logo_1': RATS, 'logo_2': CATS, 'logos': True}
+    out = ui(TEAMS + f'''{swap}; out.push(symbols(), plates(), save().teams); {swap}; out.push(state().teams.map((team) => [team.name, team.logo]));''', {'teams': teams, 'keys': {'swap_teams': 'f8'}}, logos=LOGOS)
+    assert out[:2] == [[PICTURE.format(CATS), PICTURE.format(RATS)], [None, 'Rats']]
+    assert out[2:] == [{'name_1': '', 'name_2': 'Rats', 'logo_1': CATS, 'logo_2': RATS}, [['Rats', RATS], ['', CATS]]]
+
+
+@pytest.mark.parametrize('given', ['team 3 41', 'team 1 4', 'team 1 zz', 'team 1 ff', 'team 1 0a41', 'team 1 ' + '41' * 25, 'team', 'teams', 'teams swap 1', 'teams change', f'logo 0 {RATS}', 'logo 1 ' + '0' * 16, 'logo 1 rats'])
+def test_orders_for_a_team_with_a_mistake_change_nothing(ui, given):
+    out = ui(TEAMS + f"const before = JSON.stringify(save()); order({given!r}); out.push(before === JSON.stringify(save()), root.attributes.mw_order_refused)", {'teams': {'name_1': 'Rats'}}, logos=LOGOS)
+    assert out == [True, 1]
+
+
+# the page of the teams in the options window: type(side, text) writes a name, lit(): which logo each team has there
+TEAMS_PAGE = TEAMS + '''key('o'); fire(find('MwTabs').all().find((p) => p.text === 'Teams').GetParent());
+    const sheet = find('MwOptions').FindChildrenWithClassTraverse('MwPage').find((p) => p.visible), names = sheet.FindChildrenWithClassTraverse('MwClub'), shelves = sheet.FindChildrenWithClassTraverse('MwShelf').map((p) => p.Children());
+    const type = (side, text) => { names[side - 1].text = text; names[side - 1].events.oninputsubmit(); wait(0.3); }, lit = () => shelves.map((row) => row.map((b) => b.BHasClass('MwOn')).indexOf(true));
+    '''
+
+
+def test_names_are_written_on_the_page_of_the_teams(ui):
+    out = ui(TEAMS_PAGE + '''type(1, '  Rats  '); type(2, 'Cats'); out.push(save().teams, names.map((name) => name.text), plates()); type(1, ''); out.push(save().teams, plates()[0]);''')
+    assert out == [{'name_1': 'Rats', 'name_2': 'Cats'}, ['Rats', 'Cats'], ['Rats', 'Cats'], {'name_2': 'Cats'}, None]
+
+
+def test_a_name_from_the_dock_does_not_disturb_somebody_who_types(ui):
+    out = ui(TEAMS_PAGE + '''names[0].BHasKeyFocus = () => true; names[0].text = 'Ra'; for (const side of [1, 2]) order('team ' + side + ' ' + hex('Cats')); wait(0.3); out.push(names.map((name) => name.text));''')
+    assert out == [['Ra', 'Cats']]
+
+
+def test_logos_are_chosen_on_the_page_of_the_teams(ui):
+    """the first one switches them on; they are off at first"""
+    out = ui(TEAMS_PAGE + '''out.push(shelves.map((row) => row.length), lit(), state().options.teamlogos); fire(shelves[0][2]); fire(shelves[1][1]); out.push(lit(), save().teams, symbols()); fire(shelves[0][0]); out.push(lit(), save().teams);''', logos=LOGOS)
+    assert out == [[3, 3], [0, 0], False, [2, 1], {'logos': True, 'logo_1': CATS, 'logo_2': RATS}, [PICTURE.format(CATS), PICTURE.format(RATS)], [0, 1], {'logos': True, 'logo_2': RATS}]
+
+
+def test_one_button_swaps_the_teams_on_their_page(ui):
+    out = ui(TEAMS_PAGE + '''fire(find('MwExchange')); wait(0.3); out.push(named(), names.map((name) => name.text), lit());''', {'teams': {'name_1': 'Rats', 'logo_1': RATS, 'name_2': 'Cats'}}, logos=LOGOS)
+    assert out == [['Cats', 'Rats'], ['Cats', 'Rats'], [0, 1]]
+
+
+def test_names_of_the_teams_stand_under_their_souls(ui):
+    """the clock is between the two bars; the game's own signs under them make room for a name, and the name for the scoreboard"""
+    out = ui(TEAMS + '''const pushed = () => { wait(1.1); return ['RejuvenatorFriendly', 'RejuvenatorEnemy'].map((id) => find(id).style.transform || null); };
+        out.push(pushed()); order('team 2 ' + hex('Cats')); out.push(pushed(), front.FindChildrenWithClassTraverse('MwUnderBar').map((p) => p.style.position)); order('team 2'); out.push(pushed());''')
+    assert out == [[None, None], [None, 'translateY( 16px )'], ['848px 87px 0px', '962px 87px 0px'], [None, None]]
+
+
+def test_team_beside_the_name_of_a_player(ui):
+    """in the picture of a view, and in our box for the main view; nothing for a team without a name and a logo"""
+    out = ui(TEAMS + '''const clubs = () => [find('MwCalledTeam', 1), find('MwBoxName').FindChildrenWithClassTraverse('MwOfTeam')[0]].map((p) => p.BHasClass('MwEmpty') ? null : badge(p).slice(1)), off = () => find('MwWindow1').BHasClass('MwNo_team');
+        key('n'); out.push(clubs()); order('player 8 1'); out.push(clubs()); order('set teamnames off'); out.push(clubs(), off()); order('set team off'); out.push(off());''',
+             {'window': {'box': 'own'}, 'teams': {'name_1': 'Rats', 'name_2': 'Cats', 'logo_2': CATS, 'logos': True}}, logos=LOGOS)
+    rats, cats, logo = ['', 'Rats'], [PICTURE.format(CATS), 'Cats'], [PICTURE.format(CATS), '']
+    assert out == [[rats, rats], [cats, rats], [logo, None], False, True]
+
+
+def test_preview_names_the_team_of_the_active_view(ui):
+    """above the abilities: the chosen name, and the game's own for a team without one"""
+    out = ui(TEAMS + '''const team = () => { wait(.3); return find('MwPartTeam').text; };
+        key('n'); key('o'); out.push(team()); order('player 8 2'); out.push(team());''', {'teams': {'name_1': 'Rats'}})
+    assert out == ['Rats', 'Text of #Citadel_Team2_Name']
+
+
+@pytest.mark.parametrize('names, picture, ours', [('below', [None, 'auto 36px', '50% 0%'], ['', 'Cats']), ('instead', ['none', None, None], ['', 'Cats']), ('off', [None] * 3, None)])
+def test_the_name_of_a_patron_is_that_of_the_team(ui, names, picture, ours):
+    """while a base is under attack the game shows the name of its patron, and that is a picture"""
+    out = ui(TEAMS + '''const boss = new Panel('Panel', new Panel('Panel', new Panel('Panel', hud, 'objectives_health_friendly'), 'team_enemy_container'), '', { class: 'is_titan' }), title = new Panel('Panel', boss, 'patron_logo');
+        title.size = [360, 80]; title.at = { x: 1100, y: 186 };
+        const look = () => { wait(2.2); const p = front.FindChildrenWithClassTraverse('MwPatron')[0]; out.push(['Image', 'Size', 'Position'].map((part) => title.style['background' + part] || null), p && p.visible && !p.BHasClass('MwEmpty') ? badge(p).slice(1) : null, p ? p.style.position : null); };
+        look(); order('team 2'); look(); title.DeleteAsync(0); wait(1.1); out.push(front.FindChildrenWithClassTraverse('MwPatron').length);''', {'teams': {'name_2': 'Cats', 'names': names}})
+    place = '825px 140px 0px' if ours else None
+    assert out == [picture, ours, place, [None] * 3, None, place, 0]
+
+
+def test_player_and_team_above_the_abilities(ui):
+    out = ui(TEAMS + '''key('n'); out.push(above(0), find('MwWindow1').BHasClass('MwNo_name_above')); order('set nameabove on'); out.push(above(0), find('MwWindow1').BHasClass('MwNo_name_above')); order('player 8 1'); out.push(above(1), find('MwAbove', 1).BHasClass('MwEnemy'));
+        order('split'); out.push(above(0), badge(find('MwAbove', 0)));''', {'teams': {'name_1': 'Rats', 'logo_2': CATS, 'logos': True}}, logos=LOGOS)
+    assert out == [None, True, ['Name 1', '', 'Rats'], False, ['Name 8', PICTURE.format(CATS), 'Text of #Citadel_Team2_Name'], True, None, ['Name 1', '', 'Rats']]
+
+
+@pytest.mark.parametrize('names, said', [('below', 'Text of #Citadel_Team2_Name<br>R&amp;D &lt;b&gt;'), ('instead', 'R&amp;D &lt;b&gt;'), ('off', None)])
+def test_the_winner_has_the_name_of_the_team(ui, names, said):
+    out = ui('''const end = new Panel('CitadelHudMatchEnd', core, ''), line = new Panel('Label', new Panel('Panel', end, ''), 'TeamResultsTop');
+        line.text = 'Text of #Citadel_Team2_Name'; wait(1.1); out.push((end.variables || {}).team_name || null);''', {'teams': {'name_2': 'R&D <b>', 'names': names}})
+    assert out == [said]
 
 
 @pytest.mark.parametrize('given', ['setup update 0x3', 'setup update 3e0', 'setup update 99', 'setup update 3 4', 'setup 3 4', 'setup constructor', 'setup save all', 'hud 1', 'clean off', 'add 3', 'next 2', 'player 0x5', 'free 1 1'])
@@ -1220,15 +1750,32 @@ def test_what_the_dock_gets_to_know(ui):
     assert [s['name'] for s in now['setups']][:3] == ['Main view only', 'One window', 'Side by side'] and now['setups'][2]['key'] == 'F8' and len(now['setups'][4]['views']) == 6
 
 
+def test_the_dock_gets_to_know_scenes_cameras_and_looks(ui):
+    out = ui(CAMERAS + """order('setup 3'); order('camera save 1'); order('source 1 c1'); order('source 0 4'); order('look all souls off'); order('look scene border 3'); order('look 1 hud off'); order('look 1 activeitems off'); order('sound active'); out.push(state())""")
+    now = out[0]
+    assert now['cameras'] == [{'n': 1, 'name': 'Camera 1', 'key': ''}] and [(v['player'], v['camera']) for v in now['views']] == [(4, 0), (now['views'][1]['player'], 1)] and now['setups'][2]['sources'] == [4, 'c1']
+    assert (now['setup'], now['changed'], now['sound'], now['sound_active']) == (3, True, 1, True), 'the sound is not saved with the scene yet'
+    assert set(now['look']['all']) == {name.replace('_', '') for name in build.SETUPS['look']} and now['look']['all']['souls'] is False
+    assert now['look']['scene'] == {'border': 3} and now['look']['views'] == [{}, {'hud': False, 'activeitems': False}] and now['options']['border'] == 3
+
+
+def test_settings_that_are_too_long_are_not_cut_off(ui):
+    """the game keeps 16383 bytes; it says so once and leaves what was kept before"""
+    out = ui(NOW + """order('setup 5'); for (let v = 0; v < 6; v++) order('style ' + ['simple', 'stream'][v % 2] + ' ' + v); const said = [];
+        for (let n = 1; n <= 12; n++) { order('setup ' + (n < 7 ? 'save' : 'update ' + (n - 6))); for (let i = 0; i < 4; i++) { wait(0.5); said.push(notice()); } }
+        out.push(said.filter((text, i) => text.startsWith('These') && text !== said[i - 1]), root.attributes.mw_save.length > 14000, root.attributes.mw_save.length < 16384, JSON.parse(root.attributes.mw_save).setups.length)""")
+    assert out == [['These settings are too long to be kept. Delete a scene or a camera.'], True, True, 12]
+
+
 SETUPS_PAGE = NOW + "key('o'); fire(find('MwTabs').GetChild(0)); const rows = find('MwOptions').FindChildrenWithClassTraverse('MwSetup'), shownRows = () => rows.filter((r) => r.visible).length, part = (i, c) => rows[i].FindChildrenWithClassTraverse(c)[0] || rows[i].FindChildTraverse(c);"
 
 
-def test_page_of_the_setups(ui):
-    """a click on the drawing uses a setup; saving over it and deleting it need a second click"""
-    out = ui(SETUPS_PAGE + """out.push(shownRows()); fire(part(2, 'MwDrawing')); out.push(areas().length, rows.map((r) => r.BHasClass('MwOn')).indexOf(true));
-        key('n'); fire(part(2, 'MwSaveAgain')); out.push(save().setups === undefined); fire(part(2, 'MwSaveAgain')); out.push(save().setups[2].views.length, save().setups[2].name);
+def test_page_of_the_scenes(ui):
+    """a click on the drawing uses a scene; one click saves into the one in use, two into another one, and two delete"""
+    out = ui(SETUPS_PAGE + """const lit = (name) => rows.map((r) => r.BHasClass(name)).indexOf(true), save2 = (i) => { fire(part(i, 'MwSaveAgain')); return [save().setups?.[i].views.length, lit('MwOn'), lit('MwChanged')]; };
+        out.push(shownRows()); fire(part(2, 'MwDrawing')); out.push([areas().length, lit('MwOn'), lit('MwChanged')]); key('n'); out.push(lit('MwChanged'), save2(2), save2(1), save2(1), save().setups[1].name);
         fire(part(0, 'MwDelete')); wait(5); fire(part(0, 'MwDelete')); out.push(shownRows()); fire(part(0, 'MwDelete')); out.push(shownRows(), save().setups[0].name)""")
-    assert out == [6, 2, 2, True, 3, 'Side by side', 6, 5, 'One window']
+    assert out == [6, [2, 2, -1], 2, [3, 2, -1], [2, 2, -1], [3, 1, -1], 'One window', 6, 5, 'One window']
 
 
 def test_the_second_click_is_for_the_same_setup(ui):
@@ -1244,7 +1791,7 @@ def test_a_setup_gets_a_name_and_a_key(ui):
 
 
 START_PAGE = """const box = find('MwOptions'), isOpen = () => box.visible && find('MwStartTab').BHasClass('MwOn'), choices = find('MwChoices').Children(), save = () => { wait(1.1); return JSON.parse(root.attributes.mw_save); };
-    const dress = (name) => box.all().find((p) => p.text === name && p.GetParent().BHasClass('MwWord')).GetParent();"""
+    const dress = (name) => find('MwChoices').GetParent().all().find((p) => p.text === name && p.GetParent().BHasClass('MwWord')).GetParent();"""
 GUIDE = {'window': {'guide': True}}
 
 
@@ -1270,10 +1817,11 @@ def test_arrangements_on_the_page_to_start_with(ui):
 
 
 def test_looks_on_the_page_to_start_with(ui):
-    """the one that is on is lit; a look made by hand gets a button of its own"""
-    out = ui(START_PAGE + """const lit = () => ['Simple', 'Full', 'Stream', 'Yours'].filter((name) => dress(name).visible && dress(name).BHasClass('MwOn')).join(), now = () => out.push([lit(), dress('Yours').visible, save().show?.items ?? true]);
-        key('o'); now(); fire(dress('Simple')); now(); fire(box.all().find((p) => p.text === 'Buffs and debuffs')); now(); fire(dress('Stream')); now(); fire(dress('Yours')); now()""")
-    assert out == [['Full', False, True], ['Simple', False, False], ['Yours', True, False], ['Stream', True, True], ['Yours', True, False]]
+    """for all scenes. The one that is on is lit; none after a change by hand"""
+    out = ui(START_PAGE + """const now = () => out.push([['Simple', 'Full', 'Stream'].filter((name) => dress(name).BHasClass('MwOn')).join(), find('MwWindow1').BHasClass('MwNo_buffs')]);
+        key('o'); now(); fire(dress('Simple')); now(); key('f8'); now(); fire(dress('Stream')); now(); out.push(save().window.border); fire(find('MwTabs').GetChild(1)); fire(box.all().find((p) => p.text === 'All scenes').GetParent());
+        fire(box.all().find((p) => p.text === 'Buffs')); fire(find('MwStartTab')); now()""")
+    assert out == [['Full', False], ['Simple', True], ['Simple', True], ['Stream', False], 2, ['', True]]
 
 
 def test_page_to_start_with_when_there_is_nobody(ui):
@@ -1282,19 +1830,13 @@ def test_page_to_start_with_when_there_is_nobody(ui):
     assert out == [True, False, True, True]
 
 
-@pytest.mark.parametrize('order, there', [('style 1', [1, 0]), ('style stream', [3, 0]), ('style 0', [2, 1]), ('style own', [2, 1]), ('style 4', [2, 1]), ('style simple 1', [2, 1]), ('style', [2, 1])])
-def test_order_for_a_look(ui, order, there):
-    out = ui(START_PAGE + f"root.attributes.mw_order = {json.dumps(order)}; root.attributes.mw_order_n = 1; root.attributes.mw_docked = 8790; wait(0.3); const s = JSON.parse(root.attributes.mw_state); out.push([s.style, root.attributes.mw_order_refused || 0], s.styles, s.own)")
-    assert out == [there, ['Simple', 'Full', 'Stream'], False]
-
-
-@pytest.mark.parametrize('order', ['style 0', 'style own'])
-def test_order_for_the_look_made_by_hand(ui, order):
-    """a ready-made one does not lose it, and asking for it twice changes nothing"""
-    out = ui(START_PAGE + """let n = 0; const say = (text) => { root.attributes.mw_docked = 8790; root.attributes.mw_order = text; root.attributes.mw_order_n = ++n; wait(0.3);
-        const s = JSON.parse(root.attributes.mw_state); out.push([s.style, s.options.border, s.own]) };
-        ['set border 4', 'style 3', 'ORDER', 'ORDER'].forEach(say)""".replace('ORDER', order))
-    assert out == [[0, 4, True], [3, 2, True], [0, 4, True], [0, 4, True]]
+@pytest.mark.parametrize('orders, there', [
+    ([], [2, 2, [2, 2]]), (['style 1'], [2, 1, [1, 1]]), (['style stream all'], [3, 3, [3, 3]]), (['style simple 1'], [2, 2, [2, 1]]), (['style simple 1', 'style stream scene'], [2, 3, [3, 1]]),
+    (['style simple 1', 'reset 1'], [2, 2, [2, 2]]), (['style simple', 'reset scene'], [2, 2, [2, 2]]), (['look scene items off'], [2, 0, [0, 0]])])
+def test_orders_for_a_look(ui, orders, there):
+    """of all scenes, of the scene in use and of each view; 0 is none of the ready-made ones"""
+    out = ui(NOW + "key('f8'); " + ''.join(f'order({json.dumps(text)}); ' for text in orders) + "const { style, styles } = state(); out.push([style.all, style.scene, style.views], styles, root.attributes.mw_order_refused || 0)")
+    assert out == [there, ['Simple', 'Full', 'Stream'], 0]
 
 
 # ---- the second game folder
@@ -1355,7 +1897,7 @@ def small(tmp_path, monkeypatch):
         (game / name).write_text(name)
     (game / 'citadel/gameinfo.gi').write_text(GAMEINFO)
 
-    def fake_build(game, settings, out):
+    def fake_build(game, settings, out, live=None, kept=''):
         out.mkdir(parents=True, exist_ok=True)
         (out / 'x.vpk').write_text('ui')
         (out / 'x.cfg').write_text('commands')
@@ -1377,7 +1919,7 @@ def test_second_folder_has_changed_files_and_the_normal_game_does_not(small):
 
 
 @pytest.mark.parametrize('settings, said', [({'window': {'border': 50}}, '"border" in "window" cannot be 50'), ({'keys': {'jump': 'x'}}, 'no "jump" in "keys"'),
-                                            ({'window': {'buttons': True}}, '"buttons" in "window" cannot be true'),
+                                            ({'window': {'buttons': 'always'}}, '"buttons" in "window" cannot be "always"'),
                                             ({'window': {'views': 2.5}}, '"views" in "window" cannot be 2.5'), ({'places': {'window_2': '0 0 000'}}, '"window_2" in "places" cannot be'),
                                             ({'view': {'shadows': 'false'}}, '"shadows" in "view" cannot be "false"'), ({'keys': None}, '"keys" must be a group'),
                                             ({'keys': {'next': 'pad_6', 'player_6': 'pad_6'}}, 'the key "pad_6" is there twice: for "next" and "player_6"')])
@@ -1501,6 +2043,24 @@ def test_remove(small, monkeypatch):
     assert not folder.exists() and sorted(f.name for f in folder.parent.iterdir()) == ['normal', 's.json'] and (game / 'bin/win64/deadlock.exe').exists()
 
 
+def test_remove_also_deletes_the_folders_of_live_matches(small, monkeypatch, capsys):
+    game, folder, update = small
+    monkeypatch.setattr(play, 'settings_file', folder.parent / 's.json')
+    play.settings_file.write_text(json.dumps({'folder': str(folder)}))
+    monkeypatch.setattr(play, 'find_game', lambda settings: game)
+    main, seat = (folder.with_name(f'{folder.name}-{kind}') for kind in ('main', 'seat'))
+    for live in main, seat:
+        (live / 'citadel').mkdir(parents=True)
+        (live / 'multiwatch.json').write_text('{"made by": "Multiwatch"}')
+    (seat / 'holiday.jpg').write_text('x')
+    with pytest.raises(play.Problem, match='Nothing was deleted'):
+        play.main(['remove'])
+    assert main.exists() and seat.exists()
+    (seat / 'holiday.jpg').unlink()
+    play.main(['remove'])
+    assert not main.exists() and not seat.exists() and (game / 'bin/win64/deadlock.exe').exists()
+
+
 @pytest.mark.parametrize('note', [None, '', '{}', '[]', '{"mark": "x"}'])
 def test_a_folder_with_other_files_is_left_alone(small, monkeypatch, note):
     game, folder, update = small
@@ -1549,9 +2109,9 @@ def start(small, tmp_path, monkeypatch):
     class Game:
         pid = 4711
 
-        def __init__(self, command, **_):
+        def __init__(self, command, env, **_):
             world.done.append('game')
-            world.command = command
+            world.command, world.env = command, env
 
         def wait(self, seconds):
             if world.code is None:
@@ -1585,6 +2145,11 @@ def test_a_running_steam_is_not_started_again(start):
     assert start.done == ['game', 'dock 4711']
 
 
+def test_the_game_is_marked_as_changed_and_opens_no_console_to_the_network(start):
+    start.run()
+    assert {'-insecure', '-novconsole'} <= set(start.command)
+
+
 def test_nothing_starts_until_somebody_is_signed_in_to_steam(start):
     start.sign_in = 10 ** 6
     with pytest.raises(play.Problem, match='not signed in'):
@@ -1597,6 +2162,7 @@ def test_the_start_says_what_to_do_next(start, capsys, key, said):
     start.settings['keys'] = {'options': key}
     start.run()
     text = capsys.readouterr().out
+    assert 'Multiwatch Match.bat' in text and 'Multiwatch Lobby.bat' in text
     assert 'Profile > Match History > Replay > Watch Replay' in text and said in text and ('Press' in text) == bool(key)
 
 
@@ -1663,6 +2229,7 @@ def test_settings_from_any_editor(game, tmp_path, monkeypatch):
     file = tmp_path / 's.json'
     file.write_bytes('\ufeff{"folder": "D:/Игры/Á"}'.encode('utf-8'))          # a byte order mark, and letters the Windows code page does not have
     monkeypatch.setattr(play, 'settings_file', file)
+    monkeypatch.setattr(play, 'running', lambda program: False)
     with pytest.raises(play.Problem, match='no second game folder'):
         play.main(['remove'])
     assert build.build(game, file, tmp_path / 'out')[0].is_file()
@@ -1825,11 +2392,9 @@ def native(tmp_path_factory):
     return str(out / 'native_test.exe')
 
 
-@pytest.mark.parametrize('options, code', [('-insecure', 0), ('-novid -INSECURE +exec multiwatch', 0), ('', 1), ('-novid +playdemo x', 1), ('-insecurely', 1), ('C:/x-insecure/a.dem', 1),
-                                           ('+playdemo "my -insecure match"', 1), ('"a b" -insecure', 0)])
-def test_refuses_to_run_without_insecure(native, options, code):
-    r = subprocess.run(f'"{native}" {options}', capture_output=True, text=True)
-    assert (r.returncode, r.stdout.strip()) == (code, 'message' if code else 'goes on')
+def test_starts_with_every_command_line(native):
+    r = subprocess.run([native], capture_output=True, text=True)
+    assert (r.returncode, r.stdout.strip()) == (0, 'goes on')
 
 
 @pytest.mark.parametrize('camera, player, monitor, seen', [(50, 50, 50, '3'), (50, 250, 50, 'f'), (-9, 250, -9, 'f'), (150, -9, 150, '7'),
@@ -1893,7 +2458,15 @@ def test_two_windows_have_their_own_damage_numbers(native):
 def test_main_picture_in_a_part_of_the_screen(native, width, height, upscaling, shape, picture):
     """width and height in 1/240 of a 2560x1440 screen; shape: r_aspectratio, 2.3 in many gameinfo.gi files, 0 = the game goes by the size of the picture. The main
     picture and another player's in a part of the same size have the same field of view; one with the shape of the screen shows as much as the whole screen would"""
-    assert subprocess.run([native, 'pane', str(width), str(height), str(upscaling), str(shape)], capture_output=True, text=True).stdout.strip() == picture
+    assert subprocess.run([native, 'pane', str(width), str(height), str(upscaling), str(shape)], capture_output=True, text=True).stdout.splitlines()[0] == picture
+
+
+@pytest.mark.parametrize('width, height, upscaling, size', [(0, 0, 0, '1000x500'), (120, 240, 0, '500x500'), (160, 240, 0, '666.667x500'), (80, 120, 0, '333.333x250'),
+    (0, 0, 1, '1000x500'), (120, 240, 1, '1000x1000'), (80, 120, 2, '333.333x250')])
+def test_main_picture_looks_up_what_is_hidden_in_its_own_part(native, width, height, upscaling, size):
+    """in the game's small copy of the depth picture, which is one of the whole screen; with another size floors and houses are missing. FSR 1 (upscaling 1)
+    draws the main picture in full size in split screen, here twice as large as the game says"""
+    assert subprocess.run([native, 'pane', str(width), str(height), str(upscaling), '0'], capture_output=True, text=True).stdout.splitlines()[1] == 'looks up ' + size
 
 
 @pytest.mark.parametrize('fps', [50, 143])
@@ -1913,9 +2486,30 @@ def eye(line):
     return [float(v) for v in line.split()]
 
 
+def test_the_game_colours_no_view_for_what_happens_to_the_player_in_the_main_view(native):
+    """its grey for a dead player (killed, black, in a hotel, blinded, in darkness) lies over all pictures at once. The sixth, for the start of a match, is everybody's"""
+    assert steps(native, 'effects', '1:mw_want=4', 'effects', '1:mw_want=0', 'effects', '1:mw_free=1', 'effects') == \
+        ['1 1 1 1 1 1', '0 0 0 0 0 1', '1 1 1 1 1 1', '0 0 0 0 0 1']
+
+
 def test_where_the_cameras_are(native):
     follows, main = steps(native, '1:mw_want=4', 'run 4 100', '?1:mw_eye', '?0:mw_eye')
     assert (follows, main) == ('-35 166 136 0 0', '1000 2000 300 10 -90')
+
+
+def test_spectator_slot_from_native_to_live_hud_and_back(native, ui):
+    """Pass the C test game's seat and roster to the HUD, then have its real camera code follow the selected hero."""
+    blocked, spectator, roster, playing = map(int, steps(native, 'seat 0', 'run 2 100', '?r:mw_blocked',
+        'seat 1', 'run 2 100', '?r:mw_blocked', '?r:mw_players', 'seat 2', 'run 2 100', '?r:mw_blocked'))
+    before, during, after = ui(f"""hud.AddClass('joined_team');
+        Object.assign(root.attributes, {{ mw_players: {roster}, mw_main: 4 }});
+        for (const blocked of [{blocked}, {spectator}, {playing}]) {{
+            root.attributes.mw_blocked = blocked; wait(.3); out.push(players());
+        }}""", before=LOBBY)
+    assert (before, during, after) == ([], [9], [])
+    result = steps(native, f'1:mw_want={during[0]}', 'seat 0', 'run 2 100', 'camera 1', 'seat 1', 'run 4 100',
+                   'camera 1', 'seat 2', 'run 2 100', 'camera 1')
+    assert result == ['nothing', '4865.00 -34.00 86.00 0.00 0.00', 'nothing']
 
 
 def test_free_camera_starts_where_the_view_was(native):
@@ -2029,9 +2623,11 @@ def test_sound_goes_back_when_its_view_is_gone(native):
     assert steps(native, '1:mw_want=4', 'r:mw_sound=1', 'run 8 100', 'menu', 'run 2 100', 'ears') == [MAIN]
 
 
-def test_nothing_of_it_while_playing(native):
-    out = steps(native, '1:mw_want=4', 'r:mw_sound=1', 'run 8 100', 'plays', 'run 2 100', 'ears', '1:mw_free=2', '5:mw_free=2', 'run 2 100', 'camera 1', 'camera 5', '?1:mw_eye')
-    assert out == [MAIN, 'nothing', 'nothing', '-35 166 136 0 0']
+@pytest.mark.parametrize('seat', [-1, 0, 2, 3], ids=['no player', 'no team yet', 'team 1', 'team 2'])
+def test_nothing_of_it_without_a_spectators_seat(native, seat):
+    out = steps(native, '1:mw_want=4', 'r:mw_sound=1', 'run 8 100', '?r:mw_blocked', f'seat {seat}', 'run 2 100', '?r:mw_blocked', 'ears', '1:mw_free=2', '5:mw_free=2', 'run 2 100',
+                'camera 1', 'camera 5', '?1:mw_eye', 'seat 1', 'run 2 100', '?r:mw_blocked')
+    assert out == ['0', '1', MAIN, 'nothing', 'nothing', '-35 166 136 0 0', '0']
 
 
 def test_order_of_the_dock(native):
@@ -2060,7 +2656,12 @@ def test_order_that_nobody_waits_for_any_longer(native):
 
 def test_only_plain_words_come_in(native):
     assert steps(native, 'run 2 100', 'order 1 sound 1;quit', 'run 2 100', '?r:mw_order') == ['sound 1']
-    assert steps(native, 'run 2 100', 'order 1 ' + 'a' * 200, 'run 2 100', '?r:mw_order') == ['a' * 47]
+    assert steps(native, 'run 2 100', 'order 1 ' + 'a' * 300, 'run 2 100', '?r:mw_order') == ['a' * 255]
+
+
+def test_the_longest_name_of_a_team_comes_in(native):
+    order = 'team 1 ' + '\U0001F400'.encode().hex() * 24
+    assert steps(native, 'run 2 100', f'order 1 {order}', 'run 2 100', '?r:mw_order') == [order]
 
 
 def test_state_for_the_dock(native):

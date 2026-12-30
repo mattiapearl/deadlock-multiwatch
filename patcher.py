@@ -199,6 +199,14 @@ def locate(img):
     for name, cls in dict(actives='CActiveAbilitiesMenu', active_icon='CDraggableAbilityIcon', items='CCitadelModsPurchasedPanel',
                           item_icon='CCitadelModIcon').items():
         sym['vt_' + name] = img.vtable(cls)
+    # What colours the whole picture, once per frame: add rbx,20h (the first number of events) ; mov r13d,6 ; ... ; movss [rbx+18h],xmm6 ; mov rcx,rsi ; ... ;
+    # add rbx,28h ; sub r13,1. It belongs to the one object whose function table has this function as the 22nd.
+    f = img.one('effects on the whole picture', '48 83 C3 20 41 BD 06 00 00 00')
+    img.one('effects on the whole picture: next one', '48 83 C3 28 49 83 ED 01', f, f + 0x120)
+    tables = [p - 21 * 8 for back in range(0x40, 0x90) if mem[f - back - 1] == 0xcc for p in img.all(struct.pack('<Q', img.base + f - back), 8)]
+    owners = [p for t in tables for p in img.all(struct.pack('<Q', img.base + t), 8)]
+    need(len(owners) == 1, f'effects on the whole picture: found {len(owners)} owners')
+    sym['game_effects'] = owners[0]
     # The health bar has its own function for putting its parts in place, which asks for the watched pawn first. Other panels only pass the call on.
     f, plain = sym['game_place'], u64(mem, sym['vt_health'] + 0x40) - img.base
     need(any(img.target(c + 1) == site['viewed'][0] for c in img.search('E8 ?? ?? ?? ??', f, f + 0x40)), 'health bar: does not ask for the viewed pawn')
@@ -268,10 +276,9 @@ def locate(img):
     img.one('stamina: refresh', '48 8D 8B ' + struct.pack('<I', img.field('m_ResourceStamina')).hex(' '), refresh, refresh + 0x60)
     site['stamina'] = f + 8
     sym['game_image'] = 0
-    for name in ('CreateFileW', 'ReadFile', 'WriteFile', 'CloseHandle', 'GetModuleFileNameW', 'GetCommandLineW', 'TerminateProcess', 'GetModuleHandleA', 'GetProcAddress'):
+    for name in ('CreateFileW', 'ReadFile', 'WriteFile', 'CloseHandle', 'GetModuleFileNameW', 'GetModuleHandleA', 'GetProcAddress'):
         sym['imp_' + name] = img.imported('KERNEL32.dll', name)
     sym['imp_Plat_FloatTime'] = img.imported('tier0.dll', 'Plat_FloatTime')
-    sym['imp_MessageBoxW'] = img.imported('USER32.dll', 'MessageBoxW')
     f = img.one('top-bar card', '40 57 48 81 EC 60 01 00 00 48 8B F9 8B 89 ?? ?? ?? ?? 83 F9 FF')
     offsets = [img.field(n) for n in ('m_pGameSceneNode', 'm_vecAbsOrigin', 'm_angClientCamera', 'm_flCrouchFraction', 'm_hHeroPawn', 'm_lifeState',
                                       'm_angEyeAngles', 'm_iTeamNum')]
@@ -322,7 +329,11 @@ def locate(img):
     x = img.target(f + 15)
     need((img.target(f + 3), img.target(f + 22)) == (x + 64, x + 128), 'main view matrices: unexpected order')
     site['matrices'], sym['game_matrices'] = f + 35, img.target(f + 36)
-    for name in 'viewport', 'widen', 'matrices':
+    # and what stands behind something else: mov edx,"size of the small depth picture" ; .. ; width * factor, height * factor ; .. ; call (values, name, size)
+    f = img.one('main view, what is hidden', 'BA 82 56 0D 43 0F 10 4D ?? 0F 5B C0 0F 5B D2 F3 0F 59 C6 F3 0F 59 D6 F3 0F 10 C8 0F C6 C9 E1 F3 0F 10 CA 0F C6 C9 E1 '
+                '0F 11 4D ?? 66 0F 7F 4D ?? E8 ?? ?? ?? ??')
+    site['lookup'], sym['game_lookup'] = f + 48, img.target(f + 49)
+    for name in 'viewport', 'widen', 'matrices', 'lookup':
         need(img.code[0] <= sym['game_' + name] < img.code[1], f'main view: the call for the {name} leads out of the code')
     return sym, offsets, site
 
@@ -485,7 +496,7 @@ def patch(data, obj=None):
     for entry, here in zip(site['viewed'], stub):
         write(entry, b'\xe9' + jump(entry, here))
     write(site['view'], b'\xe8' + jump(site['view'], view))
-    for key in ('viewport', 'widen', 'matrices'):
+    for key in ('viewport', 'widen', 'matrices', 'lookup'):
         write(site[key], b'\xe8' + jump(site[key], where['mw_' + key]))
     for at in site['hits']:
         write(at, b'\xe8' + jump(at, where['mw_hits']))
@@ -514,15 +525,17 @@ def patch(data, obj=None):
 
 
 def patch_server(data):
-    """returns server.dll with the hidden setting citadel_always_transmit_abilities switched on. The computer that hosts a match uses this
-    file, nobody else: without it the match tells a spectator only about the abilities of the player in the main view."""
+    """returns server.dll with two hidden settings switched on. The computer that hosts a match uses this file, nobody else. Without
+    citadel_always_transmit_abilities the match tells a spectator only about the abilities of the player in the main view, and without
+    citadel_match_intro_force_enabled its clock starts at the moment the first person joins instead of after a countdown."""
     img = Image(data)
-    name = img.mem.find(b'\0citadel_always_transmit_abilities\0') + 1
-    uses = [m for m in img.search('48 8D 15') if name and img.target(m + 3) == name]                   # lea rdx, name
-    need(len(uses) == 1, 'server.dll: citadel_always_transmit_abilities not found')
-    need(img.mem[uses[0] - 5:uses[0]] == bytes.fromhex('C644243700'), 'server.dll: the setting is registered differently')
     out = bytearray(data)
-    out[img.file_pos(uses[0] - 1)] = 1                                                   # its value at the start
+    for setting in ('citadel_always_transmit_abilities', 'citadel_match_intro_force_enabled'):
+        name = img.mem.find(b'\0%s\0' % setting.encode()) + 1
+        uses = [m for m in img.search('48 8D 15') if name and img.target(m + 3) == name]                # lea rdx, name
+        need(len(uses) == 1, f'server.dll: {setting} not found')
+        need(img.mem[uses[0] - 5:uses[0]] == bytes.fromhex('C644243700'), f'server.dll: {setting} is registered differently')
+        out[img.file_pos(uses[0] - 1)] = 1                                               # its value at the start
     return bytes(out)
 
 

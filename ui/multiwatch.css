@@ -1,72 +1,85 @@
 /* multiwatch.css: look of the views, as windows and as a split screen, and new places for the game's own HUD parts inside them.
-   Ids that start with Mw are ours; multiwatch.js puts the classes for state and choices on the whole HUD. Rules for the game's parts carry two ids (#MwHud #part), so they win over the stock state rules. */
+   Ids that start with Mw are ours; multiwatch.js puts the classes for state on the whole HUD, those for the look (MwNo_name) on every view. Rules for the game's parts carry two ids (#MwHud #part), so they win over the stock state rules. */
 
-#MwRoot, #MwFront { width: 100%; height: 100%; }
+#MwBack, #MwRoot, #MwFront { width: 100%; height: 100%; }
+.HudHidden #MwBack, .ShowEscapeMenu #MwBack, .HudTakeoverEnabled #MwBack, .MwCovered #MwBack,
 .HudHidden #MwBox, .ShowEscapeMenu #MwBox, .HudTakeoverEnabled #MwBox, .MwCovered #MwBox,
-.HudHidden #MwRoot, .ShowEscapeMenu #MwRoot, .HudTakeoverEnabled #MwRoot, .MwCovered #MwRoot,       /* MwCovered: shop or scoreboard */
+.HudHidden #MwRoot, .ShowEscapeMenu #MwRoot, .HudTakeoverEnabled #MwRoot, .MwCovered #MwRoot,       /* MwCovered: the shop is open */
 .HudHidden #MwFront, .ShowEscapeMenu #MwFront, .HudTakeoverEnabled #MwFront, .MwCovered #MwFront { visibility: collapse; }
 .ShowEscapeMenu.MwOverMenu #MwFront { visibility: visible; z-index: 10; }       /* options on top of the Esc menu */
 
 /* ---- window ---- */
-.MwWindow { horizontal-align: left; vertical-align: top; width: 640px; visibility: collapse; background-color: #10130D; }        /* border, corners, shadow: dress() in multiwatch.js */
+.MwWindow { horizontal-align: left; vertical-align: top; width: 640px; visibility: collapse; background-color: #10130D; }        /* border, shadow: dress() in multiwatch.js */
 .MwWindow.MwOn { visibility: visible; }
 .MwWindow.MwActive { z-index: 1; }
 #MwWindow0 { background-color: #00000000; }       /* the main picture is behind it */
-#MwBar { width: 100%; height: 30px; flow-children: right; background-color: #1a1a1a; visibility: collapse; }
-.MwBar_always #MwBar, .MwBar_hover .MwWindow:hover #MwBar, .MwBar_hover .MwHeld #MwBar { visibility: visible; }
-.MwActive #MwBar { background-color: #2B7047; }       /* only while there are several */
-#MwTitle { width: fill-parent-flow(1.0); height: 100%; padding-left: 8px; }
-#MwTitle:hover { background-color: #2e2c27; }
 .MwNames { flow-children: right; }
-.MwHeroName { font-family: VALVEPulp, Noto Sans, sans-serif; font-size: 18px; color: #FBDCA0; vertical-align: center; text-overflow: shrink; }
+.MwHeroName { font-family: VALVEOracle, Reaver, sans-serif; font-weight: bold; font-size: 18px; color: #FBDCA0; vertical-align: center; text-overflow: shrink; }
 .MwEnemy .MwHeroName { color: #BDCBFF; }
-.MwPlayerName { font-family: VALVEPulp, Noto Sans, sans-serif; font-size: 14px; color: #C6C6C6; vertical-align: center; margin-left: 8px; margin-top: 2px; }
-.MwNo_name .MwHeroName, .MwNo_name .MwPlayerName { visibility: collapse; }
-/* name and controls over the picture ("inside"); placeInside() in multiwatch.js says in which corner */
-#MwInside { flow-children: down; margin: 8px 14px 0px 14px; padding-top: 4px; border-top: 2px solid #00000000; visibility: collapse; }
-.MwBar_inside #MwInside { visibility: visible; }
-.MwActive #MwInside { border-top: 2px solid #69E799; }
-.MwRight #MwInside, .MwRight #MwCalled, .MwRight #MwTools, .MwRight #MwList { horizontal-align: right; }
+.MwPlayerName { font-family: VALVEOracle, Reaver, sans-serif; font-weight: bold; font-size: 15px; color: #FFEFD7; vertical-align: center; margin-left: 8px; margin-top: 2px; }
+/* the names and logos of the teams: beside the name of a player, under their souls at the top, in place of the name of a patron, and with the player at the abilities */
+.MwBadge { flow-children: right; horizontal-align: center; vertical-align: center; }
+.MwOfTeam .MwBadge { horizontal-align: left; }
+.MwNames .MwOfTeam { margin-left: 10px; vertical-align: center; }
+.MwUnderBar { horizontal-align: left; vertical-align: top; width: 108px; height: 18px; }
+.MwPlate { horizontal-align: center; max-width: 108px; font-family: VALVEOracle, Reaver, sans-serif; font-weight: bold; font-size: 15px; color: #D4870C; text-align: center; white-space: nowrap; text-overflow: shrink; text-shadow: 0px 0px 4px 3.0 #10130D; }
+.MwPlate2 { color: #4E76C4; }
+.MwPatron { horizontal-align: left; vertical-align: top; }
+.MwPatron.MwUnder .MwBadge { vertical-align: bottom; }
+.MwAbove { horizontal-align: left; vertical-align: bottom; width: 480px; height: 32px; }
+#MwAboveMain { flow-children: down; horizontal-align: left; vertical-align: top; width: 172px; }
+#MwAboveMain .MwTag_player, #MwAboveMain .MwTeamLine { horizontal-align: right; max-width: 172px; margin-right: 0px; }
+.MwTag_player, .MwTag_team { font-family: VALVEOracle, Reaver, sans-serif; font-weight: bold; font-size: 20px; color: #D4870C; vertical-align: center; white-space: nowrap; text-overflow: shrink; text-shadow: 0px 0px 4px 3.0 #10130D; }
+.MwEnemy .MwTag_team { color: #4E76C4; }
+.MwTag_player { max-width: 230px; margin-right: 10px; color: #FFEFD7; }
+.MwAbove .MwTag_team { max-width: 200px; }
+.MwTeamLine .MwTag_team { max-width: 140px; }
+.MwOfTeam .MwTag_team { max-width: 240px; font-size: 17px; }
+.MwPatron .MwTag_team { max-width: 220px; font-size: 32px; }
+.MwPatron.MwUnder .MwTag_team { font-size: 18px; }
+.MwPatron.MwSmall .MwTag_team { max-width: 165px; font-size: 24px; }
+.MwPatron.MwSmall.MwUnder .MwTag_team { font-size: 14px; }
+.MwTag_logo { width: 24px; height: 24px; margin: 0px 4px; vertical-align: center; background-size: contain; background-repeat: no-repeat; background-position: 50% 50%; }
+.MwPatron .MwTag_logo { width: 40px; height: 40px; }
+.MwPatron.MwUnder .MwTag_logo, .MwPatron.MwSmall .MwTag_logo { width: 24px; height: 24px; }
+.MwNo_name #MwCalled, .MwNo_team .MwOfTeam, .MwOfTeam.MwEmpty, .MwPatron.MwEmpty, .MwNo_name_above .MwAbove, .MwOverMenu .MwPlate, .MwOverMenu .MwPatron { visibility: collapse; }
+/* over the picture: at the left the name and the team, at the right the buttons, which are there with the mouse pointer only; how far down: placeInside() in multiwatch.js */
+#MwInside { flow-children: down; horizontal-align: left; vertical-align: top; margin: 8px 0px 0px 14px; padding-top: 4px; border-top: 2px solid #00000000; }
+.MwRight #MwInside { horizontal-align: right; margin: 8px 14px 0px 0px; }        /* in the right corner of the screen */
+.MwRight #MwCalled, .MwRight #MwCalledTeam, .MwRight #MwCalledTeam .MwBadge { horizontal-align: right; }
+.MwPointed .MwActive #MwInside { border-top: 2px solid #69E799; }
+#MwCalled:hover { background-color: #FFEFD730; }
 #MwCalled .MwHeroName { font-size: 22px; text-shadow: 0px 0px 4px 3.0 #10130D; }
 #MwCalled .MwPlayerName { font-size: 16px; text-shadow: 0px 0px 4px 3.0 #10130D; }
-#MwTools { flow-children: right; margin: 0px -6px 0px -6px; }
-#MwTools .MwIcon { img-shadow: 0px 0px 4px 3.0 #10130D; }
-#MwList { flow-children: down; margin-top: 4px; visibility: collapse; }
-.MwLine { flow-children: right; height: 22px; padding-right: 6px; tooltip-position: top; }
-.MwLine:hover { background-color: #FFEFD730; }
-.MwLine Label { height: 18px; font-family: VALVEPulp, Noto Sans, sans-serif; font-size: 14px; color: #FFEFD7; vertical-align: center; text-shadow: 0px 0px 4px 3.0 #10130D; }
-.MwLine .MwKeyName { width: 34px; margin-right: 8px; border-radius: 3px; background-color: #10130Da0; font-size: 13px; text-align: center; text-overflow: shrink; }
-.MwInside_keys .MwListed #MwList { visibility: visible; }        /* the keys work on the active view */
-.MwInside_name #MwTools, .MwInside_name .MwListed #MwList, .MwInside_keys #MwTools, .MwInside_controls #MwCalled { visibility: collapse; }
+#MwTools, #MwMainTools { flow-children: right; horizontal-align: right; vertical-align: top; margin: 8px 8px 0px 0px; background-color: #10130Dc0; border-radius: 4px; }
+#MwMainTools { margin: 340px 22px 0px 0px; }        /* the main view beside windows: below the game's own box and messages */
+.MwElsewhere #MwInside { flow-children: right; margin-left: 8px; padding-top: 0px; }        /* Multiwatch Live: on a line above the picture */
+.MwElsewhere #MwCalledTeam { margin-left: 10px; vertical-align: center; }
+.MwAlone #MwSound { visibility: collapse; }        /* no other view is open */
 #MwView { width: 100%; height: 360px; vertical-align: bottom; }
 #MwMonitor, #MwPicture { width: 100%; height: 100%; }
 
-.MwButton { width: 30px; height: 30px; background-color: #00000000; tooltip-position: top; }
+.MwButton { width: 30px; height: 30px; horizontal-align: left; vertical-align: center; background-color: #00000000; tooltip-position: top; }
 .MwButton:hover { background-color: #FFEFD730; border: 0px solid #00000000; }
 .MwButton:active { background-color: #FFEFD760; }
 .MwIcon { width: 18px; height: 18px; horizontal-align: center; vertical-align: center; wash-color: #FFEFD7; }
-.MwNarrow #MwSize, .MwNarrow #MwHudButton { visibility: collapse; }
-#MwMore Label { font-size: 26px; color: #FFEFD7; horizontal-align: center; vertical-align: center; }
-#MwClose:hover { background-color: #D73232; }
-.MwHudOff #MwHudButton { opacity: 0.4; }
-
+#MwStrip .MwButton Label, #MwOptions .MwLayouts .MwButton Label { font-size: 24px; horizontal-align: center; }        /* - and + */
+#MwClose:hover, #MwDelete:hover { background-color: #D73232; }
 .MwCorner { width: 16px; height: 16px; }
 .MwCorner:hover { background-color: #69e799a0; }
-#MwCornerTL { horizontal-align: left; vertical-align: top; margin-top: 30px; }
-#MwCornerTR { horizontal-align: right; vertical-align: top; margin-top: 30px; }
-.MwBar_inside #MwCornerTL, .MwBar_inside #MwCornerTR, .MwBar_never #MwCornerTL, .MwBar_never #MwCornerTR { margin-top: 0px; }
+#MwCornerTL { horizontal-align: left; vertical-align: top; }
+#MwCornerTR { horizontal-align: right; vertical-align: top; }
 #MwCornerBL { horizontal-align: left; vertical-align: bottom; }
 #MwCornerBR { horizontal-align: right; vertical-align: bottom; }
 
-#MwNote { horizontal-align: center; vertical-align: top; margin-top: 10px; padding: 3px 12px 3px 12px; background-color: #10130Dc0; font-family: VALVEPulp, Noto Sans, sans-serif; font-size: 18px; color: #FFEFD7; visibility: collapse; }
+#MwNote { horizontal-align: center; vertical-align: top; margin-top: 70px; padding: 3px 12px 3px 12px; background-color: #10130Dc0; font-family: VALVEPulp, Noto Sans, sans-serif; font-size: 18px; color: #FFEFD7; visibility: collapse; }       /* below name and team */
 #MwNote.MwVisible { visibility: visible; }
-.MwBar_hover .MwWindow:hover #MwNote { margin-top: 40px; }
 
 #MwMark { width: 100%; height: 100%; border: 3px solid #69E799; opacity: 0; transition-property: opacity; transition-duration: 0.3s; }
 .MwMarked #MwMark { opacity: 1; }
 #MwWhole { width: 100%; height: 100%; border: 3px solid #69E799; opacity: 0; transition-property: opacity; transition-duration: 0.3s; }
 #MwWhole.MwMarked { opacity: 1; }       /* the same for the main view behind windows */
-.MwClean #MwMark, .MwClean #MwWhole, .MwClean #MwName, .MwClean #MwNote { visibility: collapse; }
+.MwClean #MwMark, .MwClean #MwWhole, .MwClean #MwInside, .MwClean #MwNote { visibility: collapse; }
 #MwNotice { horizontal-align: center; vertical-align: top; margin-top: 240px; padding: 6px 18px 6px 18px; flow-children: right; background-color: #10130De0; border: 1px solid #FBDCA080; visibility: collapse; }
 #MwNotice Label { vertical-align: center; font-family: VALVEPulp, Noto Sans, sans-serif; font-size: 22px; color: #FBDCA0; }
 #MwHush { width: fit-children; height: 28px; margin-left: 18px; padding: 0px 10px 0px 10px; border-radius: 3px; background-color: #FFEFD720; visibility: collapse; }
@@ -80,142 +93,154 @@
 .MwGlyphInner { width: 9px; height: 6px; horizontal-align: right; vertical-align: bottom; background-color: #FFEFD7; }
 .MwLens { width: 19px; height: 14px; horizontal-align: center; vertical-align: center; border-radius: 3px; background-color: #FFEFD7; }    /* a photo camera */
 .MwLensRing { width: 9px; height: 9px; horizontal-align: center; vertical-align: center; border: 2px solid #10130D; border-radius: 50%; }
-.MwFlying #MwCamera .MwLens { background-color: #69E799; }
-.MwHeard #MwSound .MwIcon { wash-color: #69E799; }
-.MwActive.MwFlying #MwBar #MwCamera .MwLens, .MwActive.MwHeard #MwBar #MwSound .MwIcon { background-color: #FBDCA0; wash-color: #FBDCA0; }     /* on green */
-#MwTools .MwLens { box-shadow: 0px 0px 4px 1px #10130D; }
+.MwHeard #MwSound .MwIcon, .MwFlying #MwSource .MwIcon { wash-color: #69E799; }
 .MwGlyphHalf { width: 2px; height: 100%; horizontal-align: center; background-color: #FFEFD7; }
-/* our own box in place of the game's "Spectating" */
-#MwBox { flow-children: down; horizontal-align: right; vertical-align: top; margin: 42px 22px 0px 0px; }        /* below the game's number of spectators */
-#MwBox.MwLeft { horizontal-align: left; margin: 26px 0px 0px 22px; }
-#MwBoxTitle, #MwBoxName, #MwBoxState, #MwBoxKeys { horizontal-align: right; }
-.MwLeft #MwBoxTitle, .MwLeft #MwBoxName, .MwLeft #MwBoxState, .MwLeft #MwBoxKeys { horizontal-align: left; }
+/* our own box in place of the game's "Spectating": who it is and, with the mouse pointer, the way to the options */
+#MwBox { flow-children: right; horizontal-align: right; vertical-align: top; margin: 42px 22px 0px 0px; }        /* below the game's number of spectators */
+#MwBox > .MwIcon { margin-right: 8px; img-shadow: 0px 0px 4px 3.0 #10130D; }
 #MwBox Label { text-shadow: 0px 0px 4px 3.0 #10130D; }
-#MwBoxTitle, #MwBoxState { font-family: VALVEPulp, Noto Sans, sans-serif; font-size: 14px; color: #C6C6C6; }
-#MwBoxTitle { text-transform: uppercase; letter-spacing: 2px; }
-#MwBoxName .MwHeroName { visibility: visible; font-size: 24px; }
-#MwBoxName .MwPlayerName { visibility: visible; font-size: 16px; }
-#MwBoxKeys { flow-children: down; }
-.MwKeyList { width: 336px; margin-top: 8px; flow-children: right-wrap; }        /* two columns, between the portraits and the edge */
-.MwKeyList .MwLine { width: 168px; }
-.MwKeyList .MwKeyText { width: fill-parent-flow(1.0); text-overflow: shrink; }
-.MwKeyList .MwLine.MwOn { background-color: #2B7047a0; }
-.MwLine .MwGameKey { width: 34px; margin-right: 8px; text-align: center; }
-
-#MwOpen, #MwOpenSplit, #MwEdgeGear { tooltip-position: left; width: 44px; height: 34px; horizontal-align: right; vertical-align: top; margin: 340px 22px 0px 0px; background-color: #10130Dc0; border-radius: 4px; }
-#MwOpenSplit { margin-top: 380px; }
+#MwBoxName { vertical-align: center; }
+#MwBoxName .MwHeroName { font-size: 24px; }
+#MwBoxName .MwPlayerName { font-size: 16px; }
 .MwPick { tooltip-position: bottom; horizontal-align: left; vertical-align: top; width: 30px; height: 20px; border-radius: 3px; background-color: #10130Dc0; opacity: 0.6; }
 .MwPick:hover { opacity: 1; background-color: #2e2c27; }
 .MwPick.MwChosen { opacity: 1; background-color: #2B7047; }
 .MwPick.MwActive { border: 2px solid #69E799; }
 
 /* ---- split screen: the views lie behind the game's own HUD, whose parts for the main view's player make room for the small HUD ---- */
-.MwSplit #MwRoot { z-index: -1; }
-.MwSplit #MwBar { width: fit-children; horizontal-align: center; }
-.MwSplit #MwTitle { width: fit-children; padding-right: 8px; }
+.MwSplit #MwRoot, .MwBoard #MwRoot { z-index: -1; }          /* the scoreboard lies over windows, too */
 .MwSplit .MwCorner { visibility: collapse; }
-.MwSplit #MwNote { margin-top: 40px; }
-.MwBar_inside #MwNote { margin-top: 74px; }        /* below name and controls */
 .MwSplit .HudCore #StatsAndModsContainer, .MwSplit .HudCore #AbilitiesContainer, .MwSplit .HudCore #hudActivePlayerStats, .MwSplit .HudCore #health_and_abilities_container,
 .MwSplit .HudCore #StatusEffects, .MwSplit .HudCore #status_bars, .MwSplit .HudCore #hud_aura_modifiers,
 .MwSplit .HudCore Citadel_AbilityHUDPanels, .MwSplit .HudCore CitadelModifierMessage,
 .MwSplit .HudCore #CitadelHudDamageReport, .MwSplit .HudCore #damage_impact, .MwSplit .HudCore #spectate_bar { visibility: collapse; }
 
+/* ---- strips: what a view shows, and how many views there are and where. Their widths: openStrip() in multiwatch.js ---- */
+#MwStrip { width: 470px; padding: 6px; flow-children: down; horizontal-align: left; vertical-align: top; background-color: #10130D; border: 1px solid #FFEFD740; border-radius: 6px; }
+#MwStrip.MwStrip_layout { width: 330px; flow-children: right; }
+.MwHeads { flow-children: right; margin-bottom: 4px; }
+.MwWho { width: 36px; height: 36px; margin-right: 1px; horizontal-align: left; tooltip-position: top; border: 2px solid #D4870C60; border-radius: 3px; background-color: #2e2c27; }
+.MwWho.MwEnemy { border: 2px solid #4E76C460; }
+.MwWho:hover { border: 2px solid #FFEFD7; }
+.MwWho.MwOn { border: 2px solid #69E799; }
+.MwPortrait { width: 100%; height: 100%; }
+#MwStrip .MwWho Label { font-size: 13px; }
+.MwChip { width: fit-children; min-width: 30px; height: 26px; margin-right: 4px; padding: 0px 6px 0px 6px; horizontal-align: left; vertical-align: center; tooltip-position: top; border-radius: 3px; background-color: #2e2c27; }
+.MwStrip_source .MwWord { width: fit-children; padding: 0px 10px 0px 10px; }
+.MwStrip_source .MwButton.MwOn { border-radius: 3px; background-color: #2B7047; }
+.MwChanged #MwSaveAgain .MwIcon, #MwSaveScene.MwChanged .MwIcon { wash-color: #FBDCA0; }        /* the screen is not as the scene has it */
+
 /* ---- options panel ---- */
 #MwOptions { width: 480px; height: 644px; horizontal-align: left; vertical-align: top; flow-children: down; background-color: #10130D; border: 1px solid #FFEFD740; border-radius: 6px; }
-#MwOptionsHead Label, #MwTabs Label, #MwOptions .MwPage Label, #MwOptions .MwReset Label { font-family: VALVEOracle, Reaver, sans-serif; font-size: 16px; font-weight: normal; color: #FFEFD7; vertical-align: center; }
+#MwOptionsHead Label, #MwTabs Label, #MwOptions .MwPage Label, #MwOptions .MwReset Label, #MwStrip Label { font-family: VALVEOracle, Reaver, sans-serif; font-size: 16px; font-weight: normal; color: #FFEFD7; vertical-align: center; }
 #MwOptionsHead, #MwTabs { width: 100%; height: 34px; flow-children: right; background-color: #1a1a1a; }
 #MwOptionsTitle { width: fill-parent-flow(1.0); margin-left: 12px; }
 .MwTab { width: fill-parent-flow(1.0); height: 100%; background-color: #00000000; }
-.MwTab Label, .MwWord Label, .MwKey Label, .MwReset Label { horizontal-align: center; }
+.MwTab Label, .MwWord Label, .MwKey Label, .MwReset Label, .MwChip Label, .MwWho Label { horizontal-align: center; }
 .MwPage { width: 100%; height: 300px; flow-children: down; padding: 8px 12px 0px 12px; }
-.MwPage.MwTall { height: 528px; }        /* the page without a preview */
+.MwPage.MwTall { height: 528px; }        /* the pages without a preview */
+#MwPageOverlay { height: 344px; }        /* has no button below it */
 .MwRow { width: 100%; height: 36px; flow-children: right; }
-.MwDense .MwRow { height: 29px; }
-.MwRow.MwIdle, .MwCheck.MwIdle { opacity: 0.35; }        /* without effect at the moment */
+.MwDense .MwRow { height: 28px; }
+.MwRow .MwRow { width: fill-parent-flow(1.0); }
 .MwRowName { width: 150px; text-overflow: shrink; }
-.MwRow Slider { width: 240px; vertical-align: center; }
-.MwValue { width: 52px; text-align: right; }
+.MwRow Slider { width: 120px; vertical-align: center; }
+.MwValue { width: 44px; text-align: right; }
 .MwWord { width: fill-parent-flow(1.0); height: 26px; margin-right: 4px; horizontal-align: left; vertical-align: center; border-radius: 3px; background-color: #2e2c27; }
 .MwColor { width: 28px; height: 28px; horizontal-align: left; vertical-align: center; border-radius: 14px; border: 2px solid #00000000; background-color: #00000000; }
 .MwColor:hover { border: 2px solid #FFEFD7; }
 .MwColor.MwOn { border: 2px solid #69E799; }
 .MwDot { width: 18px; height: 18px; horizontal-align: center; vertical-align: center; border-radius: 9px; border: 1px solid #FFEFD760; }
-.MwTeam { background-color: gradient( linear, 0% 0%, 100% 0%, from( #FBDCA0 ), color-stop( 0.49, #FBDCA0 ), color-stop( 0.51, #BDCBFF ), to( #BDCBFF ) ); }
+.MwTeam { background-color: gradient( linear, 0% 0%, 100% 0%, from( #D4870C ), color-stop( 0.49, #D4870C ), color-stop( 0.51, #4E76C4 ), to( #4E76C4 ) ); }
 .MwKey { width: 150px; height: 26px; horizontal-align: left; vertical-align: center; border-radius: 3px; background-color: #2e2c27; }
 .MwNarrow { width: fit-children; min-width: 28px; padding: 0px 6px 0px 6px; }
-#MwOptions .MwCheck { height: 28px; margin: 0px; vertical-align: top; }        /* the game centres them, which moves the last one of a page */
-.MwSetup { height: 34px; border-radius: 3px; }
-.MwSetup.MwOn { background-color: #2B704780; }
-.MwDrawing { width: 50px; height: 29px; margin-left: 3px; vertical-align: center; background-color: #000000; border: 1px solid #FFEFD780; }
+#MwOptions .MwCheck { height: 28px; margin: 0px; horizontal-align: left; vertical-align: top; }        /* the game centres them, which moves the last one of a page */
+#MwOptions .MwRow .MwCheck { width: 110px; vertical-align: center; }
+.MwSetup, .MwCameraRow { height: 34px; border-radius: 3px; }
+.MwSetup.MwOn, .MwCameraRow.MwOn { background-color: #2B704780; }
+.MwSetup .MwKey, .MwCameraRow .MwKey { width: 96px; }
+.MwDrawing { width: 46px; height: 27px; margin-left: 3px; horizontal-align: left; vertical-align: center; tooltip-position: top; background-color: #000000; border: 1px solid #FFEFD780; }
+.MwLayouts .MwDrawing, .MwStrip_layout .MwDrawing, .MwChoice .MwDrawing { width: 66px; height: 38px; }
 .MwDrawing:hover { border: 1px solid #69E799; brightness: 1.6; }
+.MwDrawing.MwOn { border: 1px solid #69E799; }
+.MwLayouts { width: 100%; height: 40px; margin: 8px 0px 4px 0px; flow-children: right; }
+#MwPageScenes .MwHalf .MwRowName { width: 24px; }
+#MwCameras { width: 100%; height: 480px; padding-right: 12px; flow-children: down; vertical-align: top; overflow: squish scroll; }       /* at the right the scroll bar */
+#MwOptions #MwCameras .MwName { margin-left: 4px; }
+/* the page Overlay: which part it is about, and a mark on what the scope has of its own */
+.MwDiffers { border-radius: 3px; background-color: #FBDCA028; }
+.MwLook { width: 100%; height: 30px; margin-top: 4px; flow-children: right; }
+.MwLook .MwRow { width: fill-parent-flow( 1.0 ); height: 100%; }
+.MwLook .MwRowName { width: 52px; }
+.MwDots { width: 224px; height: 100%; horizontal-align: right; flow-children: right; }
+.MwThird { width: 33%; flow-children: down; }
+.MwThird .MwRow { height: 26px; }
+.MwThird .MwRowName { width: 24px; }
+.MwKeyOf { width: 26px; height: 26px; margin-right: 14px; }
+.MwThird .MwKey { width: 54px; }
+#MwOptions .MwThird .MwCheck { height: 26px; }
+#MwOptions .MwThird .MwCheck Label { font-size: 14px; }
 .MwArea { horizontal-align: left; vertical-align: top; background-color: #5a564c; border: 1px solid #FFEFD7; }
 .MwName { width: fill-parent-flow(1.0); height: 26px; margin: 0px 8px 0px 8px; padding: 1px 6px 0px 6px; vertical-align: center; border: 1px solid #FFEFD700; border-radius: 3px; background-color: #00000000; font-family: VALVEOracle, Reaver, sans-serif; font-size: 16px; font-weight: normal; color: #FFEFD7; }
 .MwName:hover { border: 1px solid #FFEFD740; }
 .MwName:focus { border: 1px solid #69E799; background-color: #000000; }
-.MwSetup .MwKey { width: 96px; }
+.MwName.MwClub { margin: 0px; background-color: #000000; }
+#MwOptions .MwSide1 .MwRowName, .MwSide1 .MwClub { color: #D4870C; }
+#MwOptions .MwSide2 .MwRowName, .MwSide2 .MwClub { color: #4E76C4; }
+.MwShelf { width: 100%; flow-children: right-wrap; }
+.MwLogo { width: 36px; height: 36px; horizontal-align: left; margin: 0px 4px 4px 0px; border-radius: 3px; border: 2px solid #00000000; background-color: #2e2c27; }
+.MwLogo:hover { border: 2px solid #FFEFD7; }
+.MwLogo.MwOn { border: 2px solid #69E799; }
+.MwCrest { width: 26px; height: 26px; align: center center; background-position: 50% 50%; background-repeat: no-repeat; background-size: contain; }
+#MwOptions #MwExchange { width: 36px; height: 36px; horizontal-align: left; margin: 4px 0px 4px 0px; }
+#MwOptions #MwLogoHint { width: 100%; vertical-align: top; font-size: 14px; opacity: 0.6; margin-top: 4px; }
 .MwSure { background-color: #D73232; }
 #MwStartTab.MwOn { background-color: #2B7047; }
 #MwOptions #MwNobody { width: 100%; height: 26px; }
 #MwChoices { width: 100%; flow-children: right-wrap; }        /* ready-made arrangements, each with its name and key */
 .MwChoice { width: 150px; height: 58px; flow-children: right; }
-.MwChoice .MwDrawing { width: 66px; height: 38px; margin: 2px 8px 0px 0px; vertical-align: top; }
+.MwChoice .MwDrawing { margin: 2px 8px 0px 0px; vertical-align: top; }
 .MwChoice:hover .MwDrawing, .MwChoice.MwOn .MwDrawing { border: 1px solid #69E799; }
 .MwAbout { width: 74px; height: 100%; flow-children: down; }
 #MwOptions .MwAbout Label { max-width: 74px; max-height: 32px; font-size: 14px; line-height: 16px; text-overflow: ellipsis; }
 #MwOptions .MwChoice.MwOn Label { color: #69E799; }
 /* a key, with the look of the game's own */
 #MwOptions Label.MwCap, #MwOptions .MwChoice.MwOn Label.MwCap { min-width: 20px; height: 17px; padding: 0px 4px 0px 4px; margin-top: 2px; border-radius: 3px; background-color: #ADA496; color: #11140E; font-size: 12px; line-height: 17px; text-align: center; }
-#MwFirstKeys { width: 100%; }
-#MwFirstKeys .MwLine { width: 220px; flow-children: none; }
-#MwFirstKeys .MwLine Label { vertical-align: center; }
-#MwOptions #MwFirstKeys .MwKeyName { width: fit-children; max-width: 48px; margin-top: 0px; text-overflow: clip; text-shadow: none; }
-#MwFirstKeys .MwGameKey { width: 48px; text-align: left; }
-#MwOptions #MwFirstKeys .MwKeyText { width: 180px; margin-left: 40px; }
+#MwFirstKeys { width: 100%; margin-top: 8px; flow-children: right-wrap; }
+.MwLine { width: 220px; height: 22px; }
+.MwLine:hover { background-color: #FFEFD730; }
+#MwOptions .MwLine .MwKeyName { max-width: 48px; margin-top: 0px; }
+.MwGameKey { width: 48px; }
+#MwOptions .MwLine .MwKeyText { width: 180px; margin-left: 40px; }
 #MwOptions #MwDock { width: 100%; font-size: 14px; opacity: 0.6; margin-top: 6px; }
-.MwHudOff .MwOfHud { opacity: 0.4; }
-#MwOptions Label.MwHeading { height: 26px; font-size: 14px; opacity: 0.6; }
+.MwNoHud .MwOfHud { opacity: 0.4; }
+#MwOptions Label.MwHeading { height: 22px; font-size: 14px; opacity: 0.6; }
 .MwHalves { width: 100%; flow-children: right; }
 .MwHalf { width: 50%; flow-children: down; }
-.MwHalf .MwRow { height: 32px; }
 .MwHalf .MwRowName { width: 114px; }
 .MwHalf .MwKey { width: 80px; }
 #MwOptions #MwHint { width: 100%; font-size: 14px; opacity: 0.6; margin-top: 4px; }
-#MwOptions #MwCost { width: 100%; font-size: 14px; opacity: 0.8; margin-top: 8px; }
-.MwReset { width: fit-children; min-width: 160px; padding: 0px 12px 0px 12px; height: 28px; horizontal-align: center; margin-top: 8px; border-radius: 3px; background-color: #2e2c27; }
-.MwTab:hover, .MwWord:hover, .MwKey:hover, .MwReset:hover { background-color: #FFEFD730; border: 0px solid #00000000; }
-.MwTab.MwOn, .MwWord.MwOn, .MwKey.MwOn { background-color: #2B7047; }
+#MwResets { flow-children: right; horizontal-align: center; margin-top: 8px; }
+.MwReset { width: fit-children; min-width: 160px; height: 28px; margin: 0px 4px 0px 4px; padding: 0px 12px 0px 12px; border-radius: 3px; background-color: #2e2c27; }
+.MwTab:hover, .MwWord:hover, .MwKey:hover, .MwReset:hover, .MwChip:hover { background-color: #FFEFD730; border: 0px solid #00000000; }
+.MwTab.MwOn, .MwWord.MwOn, .MwKey.MwOn, .MwChip.MwOn { background-color: #2B7047; }
+.MwRow .MwButton.MwOn .MwIcon { wash-color: #69E799; }        /* the view that is heard */
+.MwReset.MwSure:hover, .MwButton.MwSure:hover { background-color: #D73232; }
 
 /* preview: the same picture sizes and places as in the window, see MINI in multiwatch.js */
-#MwScene { width: 100%; height: 228px; }
+#MwPreview { width: 100%; height: 228px; }
 .MwStill { width: 100%; height: 100%; }
-#MwScene > .MwStill { brightness: 0.5; }
+#MwPreview > .MwStill { brightness: 0.5; }
 #MwFaces { horizontal-align: left; vertical-align: top; margin: 12px 0px 0px 10px; flow-children: right; }
-.MwFace { width: 46px; height: 66px; }
+.MwFace { width: 46px; height: 42px; }
 .MwFacePicture { width: 42px; height: 42px; horizontal-align: center; border-radius: 21px; background-color: #C08A3C; }
-.MwFace .MwPick { horizontal-align: center; vertical-align: bottom; }
-.MwButtons_never .MwFace .MwPick, #MwSceneCtrl, .MwScenePointer { visibility: collapse; }
-.MwButtons_ctrl #MwSceneCtrl, .MwButtons_ctrl .MwScenePointer, .MwButtons_pointer .MwScenePointer { visibility: visible; }
-#MwSceneCtrl { horizontal-align: left; vertical-align: top; margin: 92px 0px 0px 12px; padding: 2px 10px 2px 10px; border: 1px solid #FFEFD7; border-radius: 4px; background-color: #10130Dc0; font-size: 14px; color: #FFEFD7; }
-.MwScenePointer { width: 20px; height: 20px; horizontal-align: left; vertical-align: top; margin: 70px 0px 0px 80px; }
 #MwMini { horizontal-align: left; vertical-align: top; background-color: #10130D; }
 #MwMiniView { width: 100%; height: 162px; vertical-align: bottom; }
-#MwMiniBar { width: 100%; height: 21px; flow-children: right; background-color: #1a1a1a; visibility: collapse; }
-.MwBar_always #MwMiniBar, .MwBar_hover #MwMini:hover #MwMiniBar { visibility: visible; }
-#MwMiniBar .MwNames { width: fill-parent-flow(1.0); height: 100%; padding-left: 4px; }
-#MwMiniBar .MwHeroName { font-size: 13px; }
-#MwMiniBar .MwPlayerName { font-size: 10px; margin: 1px 0px 0px 6px; }
-.MwMiniIcon { width: 12px; height: 12px; margin: 0px 4px 0px 4px; vertical-align: center; wash-color: #FFEFD7; }
-#MwMiniHint { horizontal-align: center; vertical-align: top; margin-top: 6px; font-size: 12px; color: #FFEFD7; text-shadow: 0px 0px 3px 3.0 #10130D; visibility: collapse; }
-.MwBar_hover #MwMiniHint { visibility: visible; }
-.MwBar_hover #MwMini:hover #MwMiniHint { visibility: collapse; }
-#MwMiniDead { horizontal-align: center; vertical-align: top; margin-top: 24px; padding: 1px 6px 1px 6px; background-color: #10130Dc0; font-size: 10px; color: #FFEFD7; }
-.MwBar_inside #MwMiniDead { margin-top: 37px; }
+#MwMiniDead { horizontal-align: center; vertical-align: top; margin-top: 32px; padding: 1px 6px 1px 6px; background-color: #10130Dc0; font-size: 10px; color: #FFEFD7; }
 #MwMiniHud { width: 1280px; height: 720px; ui-scale: 22.5%; horizontal-align: left; vertical-align: top; }
 .MwPart { horizontal-align: left; vertical-align: bottom; flow-children: right; border-radius: 12px; }
 .MwPart Label { font-size: 40px; color: #FFEFD7; vertical-align: center; }
-.MwPart.MwLit, #MwMiniHud.MwLit, #MwMiniDead.MwLit { background-color: #69e799a0; }
-.MwPart_name { vertical-align: top; margin: 14px 0px 0px 20px; }
+#MwMini .MwLit { background-color: #69e799a0; }
 .MwPart_health { width: 190px; height: 250px; margin: 0px 0px 90px 270px; flow-children: none; }
 #MwHealthBar { width: 46px; height: 210px; horizontal-align: left; vertical-align: center; margin-left: 40px; transform: rotateZ( -12deg ); border: 4px solid #10130D; background-color: #FBDCA0; }
 .MwEnemy #MwHealthBar { background-color: #BDCBFF; }
@@ -236,6 +261,10 @@
 .MwPart_active_items { horizontal-align: right; margin: 0px 17px 50px 0px; }
 .MwPart_passive_items { margin: 0px 0px 220px 450px; }
 .MwPart_active_items .MwItem, .MwPart_passive_items .MwItem { width: 60px; height: 60px; border-radius: 30px; padding: 10px; }
+.MwPart_name_above { horizontal-align: center; margin: 0px 0px 118px 0px; }
+.MwPart_name_above Label { font-family: VALVEOracle, Reaver, sans-serif; font-weight: bold; font-size: 26px; margin-right: 8px; }
+#MwPartTeam { color: #D4870C; }
+.MwEnemy #MwPartTeam { color: #4E76C4; }
 .MwPart_buffs { horizontal-align: center; margin: 0px 0px 258px 0px; }
 .MwBuff { width: 50px; height: 50px; margin: 3px; padding: 7px; border-radius: 25px; border: 3px solid #FFEFD7; background-color: #10130Dd0; }
 .MwPart_crosshair { horizontal-align: center; vertical-align: center; }
@@ -246,24 +275,19 @@
 .MwPart_casts Label { font-size: 26px; horizontal-align: center; }
 .MwCast { width: 190px; height: 8px; background-color: gradient(linear, 0% 0%, 100% 0%, from(#FFEFD7), color-stop(0.6, #FFEFD7), color-stop(0.61, #FFEFD730), to(#FFEFD730)); }
 .MwPart_items { width: 236px; margin: 0px 0px 12px 8px; flow-children: right-wrap; }
-.MwNo_name .MwPart_name, .MwNo_health .MwPart_health, .MwNo_level .MwPart_level, .MwNo_souls .MwPart_souls, .MwNo_abilities .MwPart_abilities,
-.MwNo_active_items .MwPart_active_items, .MwNo_passive_items .MwPart_passive_items, .MwNo_items .MwPart_items, .MwNo_buffs .MwPart_buffs, .MwHudOff #MwMiniHud,
-.MwNo_crosshair .MwPart_crosshair, .MwNo_stamina .MwPart_stamina, .MwNo_casts .MwPart_casts,
-.MwBar_always .MwPart_name, .MwBar_inside .MwPart_name, .MwBar_hover #MwMini:hover .MwPart_name { visibility: collapse; }
+.MwNo_health .MwPart_health, .MwNo_level .MwPart_level, .MwNo_souls .MwPart_souls, .MwNo_abilities .MwPart_abilities, .MwNo_items .MwPart_items, .MwNo_buffs .MwPart_buffs,
+.MwNo_active_items .MwPart_active_items, .MwNo_passive_items .MwPart_passive_items, .MwNo_name_above .MwPart_name_above, .MwNo_crosshair .MwPart_crosshair,
+.MwNo_stamina .MwPart_stamina, .MwNo_casts .MwPart_casts, #MwMini.MwHudOff #MwMiniHud { visibility: collapse; }
 #MwMini #MwInside { ui-scale: 45%; }
 .MwNo_items .MwPart_level, .MwNo_items .MwPart_souls { margin-bottom: 16px; }
 .MwNo_level .MwPart_souls { margin-left: 12px; }
-#MwMap { horizontal-align: center; vertical-align: center; background-color: #10130Da0; border: 1px solid #FFEFD780; visibility: collapse; }       /* the page about the views shows where they are */
-.MwAsMap #MwMap { visibility: visible; }
-.MwAsMap #MwFaces, .MwAsMap #MwSceneCtrl, .MwAsMap .MwScenePointer, .MwAsMap #MwMini { visibility: collapse; }
-.MwField { horizontal-align: left; vertical-align: top; padding: 3px 5px 3px 5px; background-color: #2e2c27; border: 1px solid #FFEFD7; font-family: VALVEPulp, Noto Sans, sans-serif; font-size: 13px; color: #FFEFD7; text-overflow: shrink; }
 
 #MwGrab { width: 100%; height: 100%; visibility: collapse; }
 .MwDragging #MwGrab { visibility: visible; }
 
 /* ---- the game's HUD parts, placed on a 1280 x 720 sheet that ui-scale fits to the window ---- */
 #MwHud { width: 1280px; height: 720px; horizontal-align: left; vertical-align: top; }
-.MwHudOff #MwHud { visibility: collapse; }
+.MwWindow.MwHudOff #MwHud { visibility: collapse; }
 #MwHud #health_and_abilities_container { horizontal-align: left; vertical-align: bottom; margin: 0px 0px 0px 195px; ui-scale: 100%; opacity: 1; visibility: visible; transition-duration: 0s; }
 #MwHud #AbilitiesContainer { width: 100%; height: 420px; horizontal-align: left; vertical-align: bottom; margin: 0px 0px 0px 0px; opacity: 1; visibility: visible; transition-duration: 0s; }
 #MwHud #hud_signature { horizontal-align: left; vertical-align: bottom; margin: 0px 0px 0px 510px; ui-scale: 100%; opacity: 1; visibility: visible; transition-duration: 0s; }
@@ -281,10 +305,6 @@
 #MwHud #MwSight { width: 100%; height: 100%; horizontal-align: center; vertical-align: center; margin: 0px 0px 0px 0px; ui-scale: 60%; opacity: 1; visibility: visible; transition-duration: 0s; }
 #MwHud #MwEffectText { width: 400px; horizontal-align: center; vertical-align: bottom; margin: 0px 0px 230px 0px; ui-scale: 67%; opacity: 1; visibility: visible; }
 /* parts that can be left out; the level, the unspent souls and what is around the crosshair: update() in multiwatch.js */
-#MwName { horizontal-align: left; vertical-align: top; margin: 14px 0px 0px 20px; }
-#MwName .MwHeroName, .MwPart_name .MwHeroName { font-size: 34px; text-shadow: 0px 0px 4px 3.0 #10130D; }
-#MwName .MwPlayerName, .MwPart_name .MwPlayerName { font-size: 26px; margin-left: 14px; text-shadow: 0px 0px 4px 3.0 #10130D; }
-.MwBar_always #MwName, .MwBar_inside #MwName, .MwBar_hover .MwWindow:hover #MwName { visibility: collapse; }
 .MwNo_health #MwHud #health_and_abilities_container, .MwNo_abilities #MwHud #hud_signature,
 .MwNo_active_items #MwHud #ActiveAbilitiesMenu, .MwNo_passive_items #MwHud #hud_passive_items,
 .MwNo_items #MwHud #ModsContainer, .MwNo_souls #MwHud #MwWorth,
@@ -301,3 +321,12 @@
 #MwWorthName { font-size: 14px; color: #FFEFD7; opacity: 0.4; vertical-align: bottom; margin: 0px 0px 5px 5px; }
 .MwNo_items #MwWorth { margin-bottom: 20px; }
 .MwNo_level #MwWorth { margin-left: 12px; }
+
+/* The notice beside the logo of the game (build.py): in the hideout, there at the place of the hidden logo, and in the menu, but never on the picture of a match */
+/* the game's sign for muted sound: below frame rate, ping, name and team of the main view, which are in this corner too */
+#MutedPanel { margin: 108px 0px 0px 22px; }
+#MwObserver { flow-children: down; margin: 8px 0px 0px 28px; transform: translateX( -258px ); visibility: collapse; }
+.InHideout #MwObserver { visibility: visible; }
+.InEscapeMenu #MwObserver { transform: none; visibility: visible; }
+.SettingsVisible #MwObserver { visibility: collapse; }
+#MwObserver Label { font-family: VALVEOracle, Reaver, sans-serif; font-weight: bold; font-size: 18px; color: #FFEFD7; }

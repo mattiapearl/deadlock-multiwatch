@@ -7,15 +7,17 @@
   python dock.py --pid 1234 --game "D:/…/game"   takes the pictures from the Deadlock in this folder (art.py). Without them the page shows words
 
 Every button is also an address of its own, for a Stream Deck and the like: http://127.0.0.1:8790/do/setup/2. The dock ends with the game.
+Pictures that are added on the page as team logos go into the folder logos/ (tools/logos.py); the game has them after its next start.
 
 It talks to the game (native/multiwatch.c) through a piece of shared memory. The game writes down what is on the screen; the dock writes one order
-at a time, up to three plain words. Nothing else gets from here to the game."""
+at a time, up to four plain words (names as hexadecimal digits). Nothing else gets from here to the game."""
 import argparse, base64, ctypes, hashlib, hmac, http.server, io, json, mmap, os, re, select, socket, socketserver, sys, threading, time
 from ctypes import wintypes
 from pathlib import Path
 from urllib.parse import unquote
 
-import art
+sys.path.insert(1, str(Path(__file__).resolve().parents[1] / 'tools'))
+import art, logos
 
 here = Path(__file__).resolve().parent
 MEMORY, SIZE = r'Local\DeadlockMultiwatch', 32768
@@ -23,8 +25,11 @@ BEAT, ORDERS, TAKEN, STATES, LENGTH, PORT, OTHERS, CLAIMED, REFUSED, GIVEN_UP = 
 ORDER, STATE = 64, 4096                                                         # the two texts begin here
 OWN, ALL = '127.0.0.1', '0.0.0.0'                                               # addresses to answer on: for this computer only, for other devices too
 LATE = 1.5                                                                      # seconds: without a beat for so long the game shows no match; an order must be taken by then
+# what an order looks like: up to four words, or a longer third one: the name of a team, scene or camera (UTF-8 in hexadecimal digits) or the number of a logo
+ORDER_PATH = re.compile('/do((?:/[a-z0-9]{1,14}){1,4}|/(?:(?:team|logo)/[12]|(?:setupname|cameraname)/[0-9]{1,2})/[0-9a-f]{15,192})')
 SENT = 5                                                                        # seconds in which a client has to send its whole request
 NO_MATCH, REFUSAL = (503, 'The game shows no match at the moment.'), (409, 'That is not possible at the moment.')
+SLOW = 504, 'The game has not answered yet. It may still do this.'
 
 
 class Game:
@@ -69,9 +74,9 @@ class Game:
                         pass
             return self.state
 
-    def dealt_with(self, number):
+    def dealt_with(self, number, patience=LATE):
         """waits until the game has dealt with this order, but not for long"""
-        end = time.monotonic() + LATE
+        end = time.monotonic() + patience
         while self.numbers[TAKEN] != number and time.monotonic() < end:
             self.live()
             time.sleep(.002)
@@ -90,10 +95,11 @@ class Game:
             if not taken:
                 self.numbers[GIVEN_UP] = number                                 # what is too late must not happen minutes later, in the next match
                 time.sleep(.002)
-                taken = self.numbers[CLAIMED] == number and self.dealt_with(number)      # but the game was just about to do it
+                claimed = self.numbers[CLAIMED] == number                       # but the game was just about to do it, and nothing can stop that any more
+                taken = claimed and self.dealt_with(number, 4)
             self.memory[ORDER] = 0
             if not taken:
-                return NO_MATCH
+                return SLOW if claimed else NO_MATCH
             if self.numbers[REFUSED] != number:
                 return None
             said = (json.loads(self.screen()) or {}).get('said')                # the game has a reason for some of them
@@ -182,7 +188,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if password:
             secret = lambda text: hashlib.sha256(f'multiwatch {text}'.encode()).hexdigest()
             offers = [secret(unquote(key)) for key in re.findall('(?:^|&)key=([^&]*)', query)[:1]]      # one of each: a request is not to try many
-            if header('Origin') or not self.path.startswith('/do/'):
+            if header('Origin') or self.command == 'GET' and not self.path.startswith('/do/'):
                 offers += re.findall('(?:^|; ?)multiwatch=([0-9a-f]+)', header('Cookie', ''))[:1]
             if any(hmac.compare_digest(offer, secret(password)) for offer in offers):
                 self.cookie = secret(password)                                  # good for a year from now
@@ -195,10 +201,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path, _, query = self.path.partition('?')
         length = self.headers.get('Content-Length', '')
-        if re.fullmatch('[0-9]{1,5}', length):
-            self.rfile.read(int(length))                                        # not needed, but left unread it could cost the client our answer
+        body = b''
+        if re.fullmatch('[0-9]{1,7}', length) and int(length) <= logos.SIZE:
+            body = self.rfile.read(int(length))                                 # only a picture needs it, but left unread it could cost the client our answer
         self.connection.settimeout(self.timeout)
-        game, refusal, order = self.server.game, self.refusal(query), re.fullmatch('/do((?:/[a-z0-9]{1,14}){1,3})', path)
+        game, refusal, order = self.server.game, self.refusal(query), ORDER_PATH.fullmatch(path)
         if refusal and path == '/':
             self.answer(refusal[0], refusal[1].encode(), 'text/plain')
         elif refusal:
@@ -213,7 +220,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             failure = game.order(order[1][1:].replace('/', ' '))
             self.fail(*failure) if failure else self.answer(200, b'{"ok":true}')
         elif path.startswith('/do/'):
-            self.fail(400, 'An order is one to three words of small letters and digits.')
+            self.fail(400, 'An order is one to four words of small letters and digits.')
+        elif path.startswith('/logos/'):
+            self.logo(path[7:], body)
         elif path.startswith('/art/'):
             found = self.server.art.get(path[5:])
             if found:
@@ -224,6 +233,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else:
             self.fail(404, 'There is nothing here.')
     do_POST = do_GET
+
+    def logo(self, name, picture):
+        """answers a request for /logos/<name>; name: the number of a logo, for a new one its name in hexadecimal digits (UTF-8), for the list nothing"""
+        folder = self.server.logos
+        if self.command == 'POST':
+            try:
+                folder.add(bytes.fromhex(name).decode('utf-8'), picture)
+            except (ValueError, OSError) as problem:
+                return self.fail(400, 'The picture could not be saved.' if isinstance(problem, (OSError, UnicodeError)) else str(problem))
+            self.answer(200, b'{"ok":true}')
+        elif not name:
+            self.answer(200, json.dumps({'logos': folder.list()}).encode())
+        elif folder.picture(name):
+            self.keep = 'private, max-age=86400'
+            self.answer(200, folder.picture(name), 'image/png')
+        else:
+            self.fail(404, 'There is no such logo.')
 
     def message(self, live, state):
         return f'{{"live":{json.dumps(live)},"state":{state}}}'.encode()
@@ -253,7 +279,7 @@ def policy(page):
             "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
-def serve(pid, port=8790, password='', memory=MEMORY, game=''):
+def serve(pid, port=8790, password='', memory=MEMORY, game='', folder=None):
     """answers until the process `pid` has ended. Returns the exit code: 0, 1 = there is no such process, 3 = the port is taken"""
     k = ctypes.WinDLL('kernel32')
     k.OpenProcess.argtypes, k.OpenProcess.restype = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD), wintypes.HANDLE
@@ -269,7 +295,7 @@ def serve(pid, port=8790, password='', memory=MEMORY, game=''):
         print(f'Port {port} is taken by another program.', file=sys.stderr)
         return 3
     server.game, server.page, server.policy, server.password, server.guesses, server.open = Game(memory), page, policy(page), password, threading.Lock(), True
-    server.art, numbers = art.Art(game), server.game.numbers
+    server.art, server.logos, numbers = art.Art(game), logos.Folder(folder), server.game.numbers
     numbers[OTHERS], numbers[PORT] = bool(password), server.server_address[1]
     threading.Thread(target=server.serve_forever, args=[.1], daemon=True).start()     # .1: how soon it notices the end
     print(f'http://{OWN}:{server.server_address[1]}/', flush=True)              # play.py waits for this
@@ -293,9 +319,10 @@ def main(args):
     parser.add_argument('--password', default=os.environ.get('MULTIWATCH_DOCK_PASSWORD', ''),
                         help='lets other devices use the dock. Every program can read command lines; MULTIWATCH_DOCK_PASSWORD in the environment does the same')
     parser.add_argument('--game', default='', help='folder of the installed Deadlock, for its pictures: …/Deadlock/game')
+    parser.add_argument('--logos', default='', help='folder for the logos of teams that are added on the page')
     parser.add_argument('--memory', default=MEMORY, help=argparse.SUPPRESS)     # for tests beside a running game
     a = parser.parse_args(args)
-    return serve(a.pid, a.port, a.password, a.memory, a.game)
+    return serve(a.pid, a.port, a.password, a.memory, a.game, a.logos)
 
 
 if __name__ == '__main__':
