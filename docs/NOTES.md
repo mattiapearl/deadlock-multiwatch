@@ -18,6 +18,43 @@ How the extra views work, what was found out about the game, and what was tested
 | `install.py` | the same patches inside a complete separate copy of the game |
 | `tests/` | offline tests (Python), tests of the C code (`native_test.c`), `panorama.js`, a stand-in for the game's UI on which the tests run the real `ui/multiwatch.js` in Node.js, and `fake_game.py`, a stand-in for the game's side of the dock |
 
+## From the start to the picture
+
+Before the game starts:
+
+```mermaid
+flowchart TD
+    bat(["Multiwatch Lobby.bat"]) --> play["play.py lobby<br/>finds the installed game, waits for the sign-in to Steam"]
+    play --> same{"Checksums in multiwatch.json<br/>still right?"}
+    same -- "Yes" --> run
+    same -- "No: game, mod or settings changed" --> patch["patcher.py<br/>finds the places in client.dll by names, strings and byte patterns<br/>and puts native/multiwatch.obj in as new sections"]
+    patch --> found{"Every place found<br/>exactly once?"}
+    found -- "No" --> stop(["Stops with a message, the old folder stays"])
+    found -- "Yes" --> pack["build.py<br/>packs layout, styles and scripts from ui/ into pak01_dir.vpk"]
+    pack --> swap["Built in a temporary folder, then put in place: game-lobby<br/>gameinfo.gi reads everything else from the normal installation"]
+    swap --> run(["The game starts from game-lobby, with VAC.<br/>dock.py starts beside it"])
+```
+
+`Multiwatch.bat` (replays) and `Multiwatch Match.bat` (own server) go the same way into their folder `game`, where `server.dll` and `engine2.dll` are patched too, and start with
+`-insecure`.
+
+In the game, for every frame:
+
+```mermaid
+flowchart TD
+    frame(["mw_frame, once per frame"]) --> spec{"spectating()<br/>own controller in the spectators' team?"}
+    spec -- "No" --> off["blocked: the script takes all extra views away"]
+    spec -- "Yes" --> wish["Reads from the script what each view shows:<br/>player, free or saved camera, place, sound"]
+    script["ui/multiwatch.js<br/>keys, options, scenes"] -- "mw_want, mw_free, mw_pane, mw_sound" --> wish
+    dock["dock/dock.py<br/>page, OBS, Stream Deck"] <-- "shared memory: orders in, state out" --> wish
+    wish --> bind["bind: the HUD panels of a view get its player"]
+    bind --> cam["mw_camera: CitadelMonitorPanel takes the camera of the view<br/>instead of this game's own player"]
+    cam --> world["The game draws the world once more for each view"]
+    bind --> panels["mw_tick, mw_event, mw_picture, mw_message0 to 4:<br/>while a panel of a view is updated,<br/>the watched pawn is the player of that view"]
+    world --> out(["One picture: the views with their HUD"])
+    panels --> out
+```
+
 ## The second game folder
 
 - Only the programs (`bin/win64`, `citadel/bin/win64`), `gameinfo.gi`, `steam.inf` and our files are in it. In `gameinfo.gi` its own folders come first,

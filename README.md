@@ -12,11 +12,17 @@ this from outside the game.
 **It is a changed version of the game for observers only.** It works in a spectator slot and in replays; in a player slot it does nothing. It is a copy of its own, and says so in its main
 menu, when it starts and on the dock. Your normal Deadlock in Steam stays as it is.
 
+[![Recording: scenes, a second player, a whole team, saved cameras, a free camera and the options, one after the other](docs/switching.webp)](docs/switching.mp4)
+
+*40 seconds of a replay: one window, side by side, one large and two small, a whole team, two saved cameras, a free camera, the options. A click opens the
+sharper video.*
+
 ![Split screen with two players: Vyper on the left, The Doorman on the right](docs/split.jpg)
 
 ![Three windows on top of the main view of Vyper: Rem, Dynamo and The Doorman](docs/windows.jpg)
 
 Every view is one more picture for your computer to draw, so **the frame rate drops with each one**: see [Frame rate](#frame-rate).
+What happens behind the pictures: [How it works](#how-it-works).
 
 ## Start
 
@@ -179,6 +185,8 @@ Fixed places for a view, for example over a lane or in front of a base. They wor
 - There is room for 24. The places belong to the map, so they are the same in every match and every replay, until Valve changes the map.
 
 ## Free camera and sound
+
+![The main view as a free camera above the shrine, with Vyper's view in a window](docs/free-camera.jpg)
 
 - **F** gives you the free camera of the active view: mouse to look, **W A S D** to fly, **Shift** up, **Ctrl** down, **Space** for the next player.
   **F** once more goes back to the player. In the main view this is the game's own "Fly Cam". The other views use the same keys, the same speed
@@ -437,6 +445,29 @@ Names of keys: `a` to `z`, `0` to `9`, `f1` to `f12`, `pad_0` to `pad_9`, `pad_m
 `home`, `end`, `pageup`, `pagedown`, `backspace`, `capslock`, `up`, `down`, `left`, `right`. Which of them are free while you watch is listed under
 [Options](#options).
 
+## How it works
+
+```mermaid
+flowchart TD
+    start(["You start Multiwatch Lobby.bat (lobbies)<br/>or Multiwatch.bat (replays)"]) --> copy["It makes a small second game folder:<br/>the changed game files, the extra HUD, a copy of your settings.<br/>Everything else is read from your normal Deadlock"]
+    copy --> game["Deadlock starts from this folder"]
+    game --> join["You join a lobby as a spectator,<br/>or open a replay"]
+    join --> ask{"Spectator<br/>or replay?"}
+    ask -- "No, a player" --> none["Normal game, no extra views"]
+    ask -- "Yes" --> data["The game already has all players' data:<br/>it gets them for the spectator slot"]
+    data --> camera["Each view gets a camera of its own:<br/>behind its player, free, or saved"]
+    camera --> draw["The game draws one more picture for each view,<br/>with its player's small HUD on top"]
+    draw --> screen(["Your screen and OBS"])
+    control["Keys, options in the game,<br/>dock page, Stream Deck"] -- "who, where, how" --> camera
+```
+
+- **No delay between the views.** One game draws all of them from the same moment of the match. No recording and no stream in between.
+- **Nothing extra is asked from the server.** The views use what it sends to every spectator. That is also why abilities are white circles in an
+  extra view until the main view has been on that player once, see [Live matches](#live-matches).
+- **Your normal Deadlock stays as it is.** Everything that is changed is in the second folder.
+
+The same with the names in the code: [docs/NOTES.md](docs/NOTES.md#from-the-start-to-the-picture).
+
 ## Limits
 
 - Six pictures at most, and the main view of a split screen is always in the upper left corner.
@@ -460,4 +491,4 @@ Names of keys: `a` to `z`, `0` to `9`, `f1` to `f12`, `pad_0` to `pad_9`, `pad_m
 - Two faults in the game itself, which crash it when you change players quickly, are fixed in this copy. See [docs/NOTES.md](docs/NOTES.md).
 - [install.py](install.py) puts the extra views into a complete separate copy of the game, for recording.
 - Tests: `pip install pytest`, then `python -m pytest -q tests`; they also need [Node.js](https://nodejs.org). Rebuilding the C code needs Visual Studio: `native\build.bat`.
-- Player names in the pictures are blurred.
+- Player names in the pictures are blurred. In the recording the names above the heads can be read.
