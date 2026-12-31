@@ -420,6 +420,12 @@ Seasonal snow (`r_citadel_snow`) belongs to the drawing path of the main picture
 - **To look at in the next live match**, because a replay does not show them: the line with the ping beside the name of the player, the sign for muted sound at its new
   place, and the name of the winner on the end screen. All three have offline tests only.
 
+### Black models
+
+Heroes and statues turn black in specific indoor and underground spots. Glowing parts and walls stay lit. Moving a few steps restores normal lighting. This happens with just the
+main view too. At the same replay tick it happened with both versions of `gameinfo.gi`, with 181 graphics settings reset to their defaults and with dynamic lighting enabled.
+Still to check: the same spot with Valve's original `client.dll`.
+
 ## Team names and logos
 
 Asked for on 29 December 2026, for the options in the game and for the dock alike, and looked at in replays on 30 December. How to use it is in the README.

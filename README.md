@@ -9,9 +9,9 @@ a [saved camera](#saved-cameras) (THIS is meant to be expanded with cravvn proje
 
 **It is a changed version of the game for observers only.** It works in a spectator slot and in replays; in a player slot it does nothing.
 
-[![Recording: scenes, a second player, a whole team, saved cameras, a free camera and the options](docs/switching.webp)](docs/switching.mp4)
+[![Switching scenes and editing team names and logos from the dock](docs/switching.webp)](docs/switching.mp4)
 
-*40 seconds of a replay: one window, side by side, one large and two small, a whole team, two saved cameras, a free camera, the options. Poteto fps but times are rough and ram is expensive - performance is actually very good and works better than o(x). Can check the full quality one on youtube* see [Frame rate](#frame-rate).
+*52 seconds of a replay using the [dock](#dock-second-screen-obs-stream-deck) on the left: one window, side by side, one large and two small, a whole team, two saved cameras, the options, team names and a logo. Poteto fps but times are rough and ram is expensive - performance is actually very good and works better than o(x). Can check the full quality one on youtube* see [Frame rate](#frame-rate).
 
 ![Split screen with two players: Vyper on the left, The Doorman on the right](docs/split.jpg)
 
@@ -534,7 +534,8 @@ For the code walkthrough, see [docs/NOTES.md](docs/NOTES.md#from-the-start-to-th
 - Floating names and health bars only appear for players visible to the main POV, even if an extra camera can see someone else.
 - Only the shooter gets hit markers. Spectators don't see them in regular Deadlock either.
 - Multiwatch disables full-screen colour changes while extra views are open. Otherwise, a death in the main view would turn every view grey.
-- "Item purchased" can cover a floating window for a few seconds. Drag the window out of the way if needed. In split screen, game messages stay in the main view, but captions can overlap the bottom of the layout.
+- Some heroes and statues turn black in certain indoor spots, even in the main view. See the [notes](docs/NOTES.md#black-models).
+- In split screen, other game messages stay in the main view, but captions can overlap the bottom of the layout.
 
 ### Replays
 
@@ -551,4 +552,4 @@ Regular Deadlock has the same replay issues.
 - For recording, [install.py](install.py) installs Multiwatch in a separate full copy of Deadlock.
 - Tests require [Node.js](https://nodejs.org) and pytest. Run `pip install pytest`, then `python -m pytest -q tests`.
 - To rebuild the C code, install Visual Studio and run `native\build.bat`.
-- Player names are blurred in the screenshots. Overhead names are still readable in the video.
+- Player names are blurred in the screenshots. You can still read them above players and in the dock in the video.
