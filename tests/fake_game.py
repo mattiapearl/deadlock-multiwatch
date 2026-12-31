@@ -15,6 +15,7 @@ ODD = ['<b>bold</b><img src=x onerror=alert(1)>', '</script><script>alert(1)</sc
 plain = lambda rules: {name.replace('_', ''): rule for name, rule in rules.items()}               # the names as they stand in an order
 LOOK = plain(build.SETUPS['look'])
 OPTIONS = plain({name: build.CHOICES['window'][name] for name in ('buttons', 'guide')} | {'team_' + name: build.CHOICES['teams'][name] for name in ('names', 'logos')})
+RATES = [144, 113, 88, 71, 62, 38]                # frames per second with one to six views
 WHOLE, HALVES, SMALL = [0, 0, 240, 240], [[0, 0, 120, 240], [120, 0, 120, 240]], [[176, 10 + 66 * i, 56, 56] for i in range(3)] + [[8, 142, 56, 56], [8, 76, 56, 56]]
 SETUPS = [('Side by side', 'F5', 'equal', HALVES), ('Two small windows', 'F6', 'windows', [WHOLE] + SMALL[:2]),
           ('Main view and two', 'F7', 'main', [[0, 0, 160, 240], [160, 0, 80, 120], [160, 120, 80, 120]]),
@@ -273,8 +274,8 @@ class Match:
     def screen(self):
         places, scopes = self.places if self.state['windows'] else [WHOLE], ['all', *(['scene', *range(self.count)] if self.scene else [])]
         style = {scope: next((n for n, (_, look) in enumerate(STYLES, 1) if styled(look, scope).items() <= self.seen(scope).items()), 0) for scope in scopes}
-        return dict(self.state, players=self.players, views=[dict(view, x=x, y=y, w=w, h=h) for view, (x, y, w, h) in zip(self.views, places)],
-                    setups=[{name: setup[name] for name in ('name', 'key', 'views', 'sources')} for setup in self.setups], changed=self.changed(), cameras=self.cameras,
+        return dict(self.state, players=self.players, views=[dict(view, x=x, y=y, w=w, h=h, fps=RATES[len(places) - 1]) for view, (x, y, w, h) in zip(self.views, places)],
+                    setups=[dict({name: setup[name] for name in ('name', 'key', 'views', 'sources')}, fps=[RATES[len(setup['views']) - 1], n == self.state['setup']]) for n, setup in enumerate(self.setups, 1)], changed=self.changed(), cameras=self.cameras,
                     split=self.layout != 'windows', larger=self.layout == 'main', hud=self.seen('scene')['hud'], sound=self.state['selected' if self.state['sound_active'] else 'sound'],
                     options={**self.options, **self.seen('scene')}, look=dict(all=self.all, scene=self.scene['look'] if self.scene else {}, views=self.scene['looks'][:self.count] if self.scene else []),
                     styles=[name for name, _ in STYLES], style=dict(all=style['all'], scene=style.get('scene', 0), views=[style.get(k, 0) for k in range(self.count)]), teams=self.teams, logos=[])

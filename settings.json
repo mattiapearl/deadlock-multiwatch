@@ -15,7 +15,8 @@
     "border_color": "#FFEFD740",
     "shadow": true,
     "buttons": true,
-    "box": "game",
+    "box": "own",
+    "purchase_time": 5,
     "objectives": false,
     "messages": "all",
     "clean": false,
@@ -42,6 +43,7 @@
     "crosshair": true,
     "stamina": true,
     "casts": true,
+    "purchases": true,
     "status": true,
     "team": true,
     "name_above": false
@@ -96,7 +98,7 @@
   ],
   "cameras": [],
   "styles": [
-    {"name": "Simple", "look": {"level": false, "souls": false, "active_items": false, "passive_items": false, "items": false, "buffs": false, "crosshair": false, "stamina": false, "casts": false}},
+    {"name": "Simple", "look": {"level": false, "souls": false, "active_items": false, "passive_items": false, "items": false, "buffs": false, "crosshair": false, "stamina": false, "casts": false, "purchases": false}},
     {"name": "Full"},
     {"name": "Stream", "look": {"border": 2, "border_color": "team", "box": "hidden"}}
   ],

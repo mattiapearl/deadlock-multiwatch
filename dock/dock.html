@@ -93,6 +93,11 @@ h1 { font-size: 24px; }
 .view[data-sign] .hero { display: none; }
 .view[data-dead] img { filter: grayscale(1) brightness(.5); }
 .signs { position: absolute; left: 10px; top: 10px; display: flex; gap: 7px; align-items: center; }
+.rate { position: absolute; right: 10px; top: 10px; font-variant-numeric: tabular-nums; }
+.rate[data-low] { background: #8f2f22; color: #fff; }
+.view[data-small] .rate { right: 5px; top: 5px; }
+.setup .rate { right: 4px; top: 4px; }
+:root[data-meter="off"] .rate { display: none; }
 .view[data-small] .signs { left: 5px; top: 5px; gap: 4px; }
 .view[data-small] .sign, .view[data-small] .hero { display: none; }
 .view[data-small] .icon { width: 13px; height: 13px; }
@@ -372,6 +377,7 @@ details p { max-width: 74ch; margin-bottom: 10px; }
             <g data-part="crosshair"><title>Crosshair and ammunition</title><rect class="hit" x="592" y="330" width="96" height="56" rx="8"/><rect class="hit" x="616" y="418" width="48" height="20" rx="8"/><g class="drawing" id="draw-crosshair"><path d="M640 340v12M640 368v12M620 360h12M648 360h12" stroke="#ffefd7" stroke-width="3"/><circle cx="640" cy="360" r="2.5"/></g><g class="drawing" id="draw-ammunition"><text x="640" y="437" text-anchor="middle" class="little">25</text></g></g>
             <g data-part="stamina"><title>Stamina</title><rect class="hit" x="590" y="387" width="100" height="30" rx="8"/><g class="drawing" id="draw-stamina"><path d="M600.2 393.4A52 52 0 0 0 622.2 408.9M626.5 410.2A52 52 0 0 0 653.5 410.2M657.8 408.9A52 52 0 0 0 679.8 393.4" fill="none" stroke="#ffefd7" stroke-width="7"/></g></g>
             <g data-part="casts"><title>Cast bars and effect texts</title><rect class="hit" x="588" y="500" width="152" height="50" rx="8"/><g class="drawing" id="draw-casts"><text x="640" y="528" text-anchor="middle" class="little">PETRIFIED</text><path d="M545 536h190v8h-190z" opacity=".3"/><path d="M545 536h114v8h-114z"/></g></g>
+            <g data-part="purchases"><title>Purchases</title><rect class="hit" x="1072" y="262" width="200" height="64" rx="8"/><g class="drawing" id="draw-purchases"><rect x="1078" y="268" width="188" height="52" fill="#259776" opacity=".85"/><rect x="1084" y="274" width="40" height="40" rx="4" fill="#7c4fa0"/><image data-href="/art/part/booster" x="1088" y="278" width="32" height="32"/><text x="1194" y="301" text-anchor="middle" class="little">PURCHASED</text></g></g>
             <g data-part="status"><title>Time to the respawn</title><rect class="hit" x="540" y="76" width="200" height="62" rx="8"/><g class="drawing" id="draw-status"><rect x="548" y="82" width="184" height="50" fill="#10130d" opacity=".75"/><text x="640" y="121" text-anchor="middle">DEAD 24</text></g></g>
           </svg>
           <div id="inside"><span class="names"><bdi class="hero"></bdi> <bdi class="called"></bdi> <img class="club-logo" alt="" hidden><bdi class="club-name"></bdi></span></div>
@@ -379,6 +385,7 @@ details p { max-width: 74ch; margin-bottom: 10px; }
       </div>
       <div id="frame">
         <div class="field"><button class="switch" data-option="border" aria-pressed="false" title="Border around the views, in a split screen from 2 px"><span>Border</span><i></i></button><label class="range"><input type="range" data-range="border" min="0" max="8" value="0" aria-label="Border"><output data-unit="px"></output></label><div class="colors" role="group" aria-label="Border colour" data-colors="bordercolor"><label class="color own" title="Any colour"><span class="icon" data-icon="plus">+</span><input type="color" data-pick="bordercolor" aria-label="Border colour: any"></label></div></div>
+        <div class="field"><button class="switch" data-option="purchases" aria-pressed="false" title="Notices of purchases in the view of the buyer, and how long they stay"><span>Purchases</span><i></i></button><label class="range"><input type="range" data-range="purchasetime" min="1" max="15" value="5" aria-label="Seconds a notice of a purchase stays"><output data-unit="s"></output></label></div>
         <div class="field" id="shadow"><button class="switch" data-option="shadow" aria-pressed="false" title="Shadow around small windows"><span>Shadow</span><i></i></button></div>
       </div>
     </section>
@@ -399,6 +406,7 @@ details p { max-width: 74ch; margin-bottom: 10px; }
         <button class="part" data-option="crosshair" aria-pressed="false" title="Crosshair and ammunition"><svg viewBox="614 330 100 60" aria-hidden="true"><use href="#draw-crosshair"/><use href="#draw-ammunition" x="46" y="-68"/></svg><span>Crosshair</span><i></i></button>
         <button class="part" data-option="stamina" aria-pressed="false" title="Stamina"><svg viewBox="585 376 110 50" aria-hidden="true"><use href="#draw-stamina"/></svg><span>Stamina</span><i></i></button>
         <button class="part" data-option="casts" aria-pressed="false" title="Cast bars and effect texts"><svg viewBox="574 502 132 46" aria-hidden="true"><use href="#draw-casts"/></svg><span>Casts</span><i></i></button>
+        <button class="part" data-option="purchases" aria-pressed="false" title="Purchases"><svg viewBox="1072 262 200 64" aria-hidden="true"><use href="#draw-purchases"/></svg><span>Purchases</span><i></i></button>
         <button class="part" data-option="status" aria-pressed="false" title="Time to the respawn"><svg viewBox="540 76 200 62" aria-hidden="true"><use href="#draw-status"/></svg><span>Respawn</span><i></i></button>
       </div>
       <div id="spectator">
@@ -439,6 +447,7 @@ details p { max-width: 74ch; margin-bottom: 10px; }
     <aside class="live">
       <button class="switch" data-option="buttons" aria-pressed="false" title="In the game: buttons below the portraits, while the pointer is there">Portrait buttons<i></i></button>
       <button class="switch" data-order="messages" aria-pressed="false" title="Short messages in the game when something is switched">Messages<i></i></button>
+      <button class="switch" id="meter" aria-pressed="true" title="On this page: frames per second of each view, and what to expect of each scene">Frame rate<i></i></button>
       <button class="switch" data-option="guide" aria-pressed="false" title="In the game: the page with the scenes and looks opens by itself at the next start">Start page<i></i></button>
     </aside>
   </div>
@@ -461,8 +470,8 @@ details p { max-width: 74ch; margin-bottom: 10px; }
 <template id="a-crest"><button class="crest" aria-pressed="false"><img class="logo" alt=""></button></template>
 <template id="a-color"><button class="color" aria-pressed="false"></button></template>
 <template id="a-style"><button aria-pressed="false"></button></template>
-<template id="a-setup"><button class="setup" aria-pressed="false"><svg class="plan" viewBox="0 0 240 135" aria-hidden="true"></svg><span class="words"><bdi class="name"></bdi><bdi class="key"></bdi></span></button></template>
-<template id="a-view"><button class="view" aria-pressed="false" hidden><img class="card" alt=""><img class="sign" alt=""><bdi class="hero"></bdi><span class="signs"><span class="chip"></span><span class="icon" data-icon="sound">Sound</span><span class="icon" data-icon="camera">Free camera</span></span></button></template>
+<template id="a-setup"><button class="setup" aria-pressed="false"><svg class="plan" viewBox="0 0 240 135" aria-hidden="true"></svg><span class="words"><bdi class="name"></bdi><bdi class="key"></bdi></span><span class="rate chip" hidden></span></button></template>
+<template id="a-view"><button class="view" aria-pressed="false" hidden><img class="card" alt=""><img class="sign" alt=""><bdi class="hero"></bdi><span class="signs"><span class="chip"></span><span class="icon" data-icon="sound">Sound</span><span class="icon" data-icon="camera">Free camera</span></span><span class="rate chip" title="Frames per second of this view" hidden></span></button></template>
 <template id="a-player"><button class="player" aria-pressed="false"><span class="coin"><img class="face" alt=""><bdi class="hero"></bdi><span class="chip"></span></span><bdi class="name"></bdi></button></template>
 <template id="an-address"><div class="address"><div><bdi></bdi><code></code></div><button><span class="icon copy" data-icon="copy">Copy</span><span class="icon done" data-icon="check">Copied</span></button></div></template>
 <template id="a-scope"><button aria-pressed="false"></button></template>
@@ -526,10 +535,24 @@ function rename(field, words, name, placeholder) {
   put(field, 'value', text(name));
 }
 
+const LOW = 40;                             // the game warns below it, too
+function showRate(chip, rate, expected = false) {
+  const n = whole(rate, 9999);
+  put(chip, 'hidden', !n);
+  put(chip, 'textContent', n ? `${expected ? '≈ ' : ''}${n} fps` : '');
+  flag(chip, 'data-low', n > 0 && n < LOW);
+}
+function showMeter(on) {                    // kept by this browser: the numbers are only on this page
+  document.documentElement.dataset.meter = on ? 'on' : 'off';
+  mark($('meter'), 'aria-pressed', on);
+}
+function kept(value) {                      // a browser may refuse to keep anything
+  try { return value === undefined ? localStorage.getItem('meter') : localStorage.setItem('meter', value); } catch { return null; }
+}
 function showSetups() {
   const setups = list(state.setups, 12), chosen = whole(state.setup, setups.length), changed = state.changed === true;
   row($('setups'), 'a-setup', setups.length, $('save')).forEach((button, i) => {
-    const {name, key, views} = setups[i], [drawing, words] = button.children, number = i + 1, mine = number === chosen && changed;
+    const {name, key, views, fps} = setups[i], [drawing, words, meter] = button.children, [rate, measured] = list(fps, 2), number = i + 1, mine = number === chosen && changed;
     put(words.children[0], 'textContent', text(name) || `Scene ${number}`);
     put(words.children[1], 'textContent', text(key));
     put(words.children[1], 'hidden', !text(key));
@@ -537,6 +560,8 @@ function showSetups() {
     mark(button, 'title', mine ? 'Changed since it was saved. Press it to have it as it was' : '');
     mark(button, 'aria-pressed', number === chosen);
     flag(button, 'data-changed', mine);
+    showRate(meter, rate, measured !== true);
+    mark(meter, 'title', measured === true ? 'Frames per second, as measured in this scene' : 'Expected frames per second');
     mark(button, 'data-order', `setup ${number}`);
     const places = JSON.stringify(list(views, 6));
     if (drawing.places === places) return;
@@ -604,6 +629,7 @@ function showScreen(players) {
     flag(button, 'data-dead', player.dead === true);
     flag(sound, 'hidden', state.sound !== k);
     flag(camera, 'hidden', !view.free && !spot);
+    showRate(button.querySelector('.rate'), view.fps);
     mark(button, 'aria-pressed', k === selected);
     mark(button, 'aria-label', `${hero}, ${viewName(k)}${state.sound === k ? ', with sound' : ''}${view.free && !spot ? ', free camera' : ''}`);
   });
@@ -728,7 +754,7 @@ function paint() {                                                      // from 
   const small = $('small'), color = word(lookOf(scope).bordercolor);
   for (const range of ranges) {
     put(range.nextElementSibling, 'textContent', `${range.value} ${range.nextElementSibling.dataset.unit}`);
-    range.style.setProperty('--at', `${100 * range.value / range.max}%`);
+    range.style.setProperty('--at', `${100 * (range.value - range.min) / (range.max - range.min)}%`);
     small.style.setProperty('--' + range.dataset.range, range.value);
   }
   small.style.setProperty('--border-color', color === 'team' ? TEAM[small.team || 0] : /^([0-9a-f]{6}|[0-9a-f]{8})$/.test(color) ? '#' + color : '#000000');
@@ -753,7 +779,7 @@ function showOverlay(player) {
     mark(button, 'aria-pressed', value ? now === value : !['', 'off', '0'].includes(now));
     if (!inLook.has(button)) continue;
     mark(button, 'data-order', `look ${scope} ${option}` + (value ? ` ${value}` : ''));
-    const its = option in own || option === 'border' && 'bordercolor' in own;
+    const its = option in own || option === 'border' && 'bordercolor' in own || option === 'purchases' && 'purchasetime' in own;
     flag(button, 'data-own', its);
     mark(button, 'title', !its ? '' : scope === 'all' ? 'This scene has its own' : 'Has a value of its own here');
     if (button.matches('.part')) flag(button, 'data-idle', !full && !ALWAYS.includes(option));
@@ -961,11 +987,16 @@ function sure(button) {
   return false;
 }
 
+showMeter(kept() !== 'off');
 document.addEventListener('click', event => {
   const drawn = event.target.closest('#hud [data-part]'), button = drawn ? controls.find(({dataset}) => dataset.option === drawn.dataset.part) : event.target.closest('main button');
   if (!button) return;
   if (button.getAttribute('aria-disabled') === 'true') say(WHY_NOT[button.id] || button.dataset.why || button.title);
-  else if (button.dataset.scope) {
+  else if (button.id === 'meter') {
+    const on = button.getAttribute('aria-pressed') !== 'true';
+    kept(on ? 'on' : 'off');
+    showMeter(on);
+  } else if (button.dataset.scope) {
     wanted = /^\d$/.test(button.dataset.scope) ? Number(button.dataset.scope) : button.dataset.scope;
     show({live, state});
   } else if (ACTIONS[button.id]) order(button, `${ACTIONS[button.id]} ${selected}`);
@@ -1018,7 +1049,7 @@ lines('addresses', [
   ['Free camera in the main view', 'free 0'], ['Close view 2', 'close 1']]);
 lines('spot-addresses', [['Next camera', 'camera next'], ['Previous camera', 'camera previous'], ['Save a new camera', 'camera save'], ['Camera 1 in view 3', 'camera 1 2']]);
 lines('overlay-addresses', [...[...inLook].filter(button => !button.matches('.color')).map(scene),
-  ['Border: 3 px', 'look scene border 3'], ['Border colour', 'look scene bordercolor 69e799'], ['Border colour: team', 'look scene bordercolor team'],
+  ['Purchases: 3 s', 'look scene purchasetime 3'], ['Border: 3 px', 'look scene border 3'], ['Border colour', 'look scene bordercolor 69e799'], ['Border colour: team', 'look scene bordercolor team'],
   ['Health in view 2 only', 'look 1 health'], ['Health in all scenes', 'look all health'], ['Same as all scenes', 'reset scene']]);
 lines('team-addresses', [['The teams exchange names and logos', 'teams swap'], ['No name for the left team', 'team 1'], ['No name for the right team', 'team 2'], ...controls.filter(button => button.matches('[data-on=teams] *')).map(named)]);
 lines('setting-addresses', [...controls.filter(button => button.matches('[data-on=settings] *')).map(named), ['Messages', 'messages']]);

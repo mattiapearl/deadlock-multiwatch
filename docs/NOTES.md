@@ -125,6 +125,9 @@ file in which anything is missing or found twice. Fits versions 6763 and 6965. N
   function that picks the sound, the one for shots that arrive, and `CCitadelAudioLimiter::PlayAllSounds`, which plays what was collected. Hits taken: five
   handlers of `ParticipantStartSoundEvent` and its relatives, for what the server sends for certain players. Other questions for the watched player in the
   handlers of damage messages must stay as they are: some do not expect the answer "nobody", which a free camera gives, and the game crashes.
+- **Purchases**: Deadlock normally shows purchases only for the watched player. A dead buyer's slot is -1, which matches every dead player. The native code compares each dead
+  player's `m_vecAbilities` with the previous frame and takes the first player who gained or lost the item. The script moves the notice to the buyer's view and removes it after
+  `purchase_time` seconds. The game itself never removes a moved notice.
 - **Dock**: `mw_frame` opens a shared memory block (`Local\DeadlockMultiwatch`, 32 KB) with one order for the script and the state from the script. `dock/dock.py`,
   started by `play.py`, is the web server on the other side; it ends with the game. The game itself opens no port. The server only answers to its own
   address, refuses requests that come from other web pages, and listens to the network only with a password. `play.py` hands the password over in the
@@ -143,6 +146,9 @@ file in which anything is missing or found twice. Fits versions 6763 and 6965. N
 - **Spectator box**: the game's box is `SpectateTopBar`, the parent of `#spectate_target`; the script hides it and fills `#MwBox`, which `build.py` puts into the layout
   in front of `#MwRoot`. The key names in ours come from the game's own `{g:citadel_binding:…}`. What the game and the mod have at the right edge, the damage
   report (`CitadelHudDamageReport`) and our buttons, goes below our box while that stands there.
+- **Dock frame rate**: native `measure()` writes frame times in microseconds to `mw_time` on `#MwRoot` and each extra view. After three seconds with the same layout and view
+  count, the script averages frame times while the HUD is visible. For unmeasured layouts it interpolates between measured frame times using `RATES` from the README, or scales
+  the nearest measurement if it only has one side.
 - **Script and game** talk through attributes of `#MwRoot` and of the views `#MwWindow0` to `5`; the list is at the top of `ui/multiwatch.js`. The script decides who is shown.
 - **Keys**: the script registers them with `$.RegisterKeyBind('', 'key_x', fn)`. There is no way to give a key back, and the last one to register a key gets it, so
   every key has one function that looks up what the key means now. The game takes its own keys first. Measured while watching: `a b c d j k m p s w`,
@@ -370,7 +376,7 @@ Seasonal snow (`r_citadel_snow`) belongs to the drawing path of the main picture
 - What the user calls a **scene** is a `setup` in the code: an entry of the list `setups` in `settings.json` and, as soon as somebody changes one in the game, of the saved line in
   `cfg/multiwatch_window.txt`: `name`, `key`, `split`, `tiles`, `sound`, `look`, and one entry in `views` for every picture, the main view first, with `player` (portrait from the left,
   0 = whoever is there), `place` (`"x y width"`), `camera` (`"#3"` = saved camera 3, or `"x y z pitch yaw"`) and `look`. `SETUPS` in `build.py` holds the possible values.
-- A **look** is 20 names: everything in `show`, and `hud`, `border`, `border_color`, `shadow` and `box`. It has three levels: all scenes (`window` and `show`), the scene, the view. A scene
+- A **look** is everything in `show`, and `hud`, `border`, `border_color`, `shadow`, `box`, `objectives` and `purchase_time`. It has three levels: all scenes (`window` and `show`), the scene, the view. A scene
   and a view hold only what was chosen for them. That stays their own whatever is chosen for the level above; choosing the value of the level above gives it up. `options.seen(view, name)` gives
   the value that counts, `options.valueAt(scope, name)` what a page shows for a level, `options.owns(scope, name)` whether it has one of its own there (the marks),
   `options.decide(scope, name, value)` changes it there, and `options.resetLook(scope)` gives up everything of its own.

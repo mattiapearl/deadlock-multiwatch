@@ -28,6 +28,17 @@ u64 game_message1(u8 *p, void *m) { return message_for(1, m); }
 u64 game_message2(u8 *p, void *m) { return message_for(2, m); }
 u64 game_message3(u8 *p, void *m) { return message_for(3, m); }
 u64 game_message4(u8 *p, void *m) { return message_for(4, m); }
+static u8 *in_main;                                                 /* the player in the main view, if a test needs to know */
+static int buyer;                                                   /* place of the player who buys something; -1 = a dead one, whom the game does not name */
+void game_toast(u8 *p, u32 *item, u8 sold, u8 loud) { printf(loud ? "loud " : "silent "); }
+u64 game_bought(u8 *p, void *m)                                     /* a notice when the watched player is the buyer; 0 = the one of the main view */
+{
+    int s = 0; u32 item = 7;
+    if (mw_override_thread) for (s = 29; s > 0 && pawns[s] != mw_override_pawn; s--) ;
+    if (buyer < 0) { u8 *pawn = mw_override_thread ? mw_override_pawn : in_main; if (pawn && pawn[mw_offsets.life_state]) mw_toast(p, &item, 0, 1); }
+    else if ((mw_override_thread ? s + 1 : 0) == buyer) mw_toast(p, &item, 0, 1);
+    return 0;
+}
 static int quiet;
 void game_crosshair_renew(u8 *p, void *e) { if (!quiet) printf("renew "); }
 void game_health_clear(u8 *p, void *e) { if (!quiet) printf(e ? "%s-clear " : "clear ", (char *)e); }
@@ -39,7 +50,7 @@ void game_health_labels(u8 *c) {}
 u8 game_camera(u8 *p, float *o, float *a, float *n, float *f, float *v) { return 0; }
 u64 game_event(u8 *h, void *e) { return 0; }
 void game_souls_target(u8 *p, void *e) { printf("%s-souls ", (char *)e); }
-u8 *game_viewed_pawn(u8 f) { static u8 watched; return f == 2 ? &watched : 0; }
+u8 *game_viewed_pawn(u8 f) { static u8 watched; return f == 2 ? &watched : in_main; }
 static u8 own[0x200], *own_controller;
 u8 *game_local_controller(int s) { return own_controller; }
 static float main_view[6] = { 1000, 2000, 300, 10, -90, 0 };        /* place and angles */
@@ -149,7 +160,7 @@ static void *parent_of(void *ui)                    { return which(ui) >= 0 ? &r
 static int count_of(void *ui)                       { return ui == &hud_ui ? !no_hud : ui == &root_ui ? 3 : 0; }
 static void *child_of(void *ui, int i)              { return ui == &hud_ui ? &root_ui : &window_ui[i]; }
 static int number_of(void *ui, u16 name, int none)  { return name == s_want && which(ui) >= 0 ? want[which(ui)] : name == s_pane ? wanted_pane : none; }
-static void set_number(void *ui, u16 name, int n)   { if (name == s_time) frame_time = n; }
+static void set_number(void *ui, u16 name, int n)   { if (name == s_time && ui == root) frame_time = n; }
 static u16 symbol_of(void *ui, int x, const char *name) { static u16 n; return ++n; }
 
 static void show(int first, int second) { want[0] = first; want[1] = second; mw_frame((u8 *)hud_panel); }
@@ -250,12 +261,28 @@ static void put_number(void *ui, u16 name, int n) { int i = attribute(ui, name);
 static const char *get_text(void *ui, u16 name, const char *none) { return attributes[attribute(ui, name)].text; }
 static void put_text(void *ui, u16 name, const char *text) { copy(attributes[attribute(ui, name)].text, sizeof attributes->text, text); }
 
+static void trade(u32 item, int sold)                               /* the game tells of a purchase by the player "buyer" */
+{
+    static u8 message[0x58];
+    *(u32 *)(message + 0x48) = item; message[0x4c] = (u8)sold; *(int *)(message + 0x50) = buyer < 0 ? -1 : buyer ? buyer - 1 : 0;
+    mw_bought(0, message); puts(".");
+}
+static void owns_now(int player, u32 item, int there)               /* a player gets or loses an item */
+{
+    static u8 items[8][0x400], id[8][0x40]; static u32 lists[2][8]; static int made; u8 *pawn = pawns[player - 1]; int *n = (int *)(pawn + 0x208), i; u32 *list = lists[player > 4];
+    *(u32 **)(pawn + 0x210) = list;
+    if (there) {
+        u8 *e = pawns[20 + made] = items[made];
+        *(u8 **)(e + 0x10) = id[made]; *(u32 *)(e + 0x388) = item; *(u32 *)(id[made] + 0x10) = 1 << 15 | (20 + made); list[(*n)++] = 1 << 15 | (20 + made++);
+    } else for (i = 0; i < *n; i++) if (*(u32 *)(pawns[list[i] & 0x7fff] + 0x388) == item) { list[i] = list[--*n]; break; }
+}
 static void steps(int count, char **step)
 {
     static u8 heroes[2][0x400], node[2][0x100], settings_of[7][0x60]; int i, x[8]; float at[3], angles[3], z[2], fov, ears[7], turn; char where, name[24], *value; u32 type, code; int repeat;
     prepare(); seconds = 100; quiet = 1;
     functions[0x390 / 8] = symbol_named; functions[0x8f0 / 8] = get_number; functions[0x920 / 8] = put_number; functions[0x8e8 / 8] = get_text; functions[0x918 / 8] = put_text;
     mw_offsets.scene_node = 0x100; mw_offsets.origin = 0x20; mw_offsets.camera_angles = 0x120; mw_offsets.eye_angles = 0x130; mw_offsets.crouch = 0x140; mw_offsets.life_state = 0x150; mw_offsets.team = 0x154;
+    mw_offsets.abilities = 0x200; mw_offsets.list = 8; mw_offsets.kind = 0x388;
     for (i = 0; i < 2; i++) {                       /* player 4 stands at 100 200 50 and looks along x, player 9 at 5000 0 0 */
         float *o = (float *)(node[i] + 0x20), *a = (float *)(heroes[i] + 0x120);
         memcpy(heroes[i], pawns[i ? 8 : 3], 32); pawns[i ? 8 : 3] = heroes[i]; *(u8 **)(heroes[i] + 0x100) = node[i];
@@ -296,7 +323,14 @@ static void steps(int count, char **step)
             u8 *pawn = mw_hits(2);
             if (pawn == game_viewed_pawn(2)) puts("as the game does it");
             else printf("%d\n", pawn ? (int)(handle_of(pawn) & 0x7fff) : -1);
-        } else if (!strcmp(*step, "ears")) { mw_listener(0, ears, 0); printf("%.2f %.2f %.2f %.2f %.2f %d\n", ears[0], ears[1], ears[2], ears[3], ears[4], ((int *)ears)[6]); }
+        } else if (sscanf(*step, "buys %d", &buyer) == 1) trade(7, 0);
+        else if (sscanf(*step, "nobody buys %d", &i) == 1) { buyer = -1; trade(i, 0); }
+        else if (sscanf(*step, "nobody sells %d", &i) == 1) { buyer = -1; trade(i, 1); }
+        else if (sscanf(*step, "%d gets %d", &i, &x[0]) == 2) owns_now(i, x[0], 1);
+        else if (sscanf(*step, "%d loses %d", &i, &x[0]) == 2) owns_now(i, x[0], 0);
+        else if (sscanf(*step, "%d dies", &i) == 1) pawns[i - 1][0x150] = 2;
+        else if (sscanf(*step, "main %d", &i) == 1) in_main = pawns[i - 1];
+        else if (!strcmp(*step, "ears")) { mw_listener(0, ears, 0); printf("%.2f %.2f %.2f %.2f %.2f %d\n", ears[0], ears[1], ears[2], ears[3], ears[4], ((int *)ears)[6]); }
         else if (sscanf(*step, "seat %d", &i) == 1) { own_controller = i < 0 ? 0 : own; own[0x154] = (u8)i; }
         else if (!strcmp(*step, "menu")) { no_hud ^= 1; if (no_hud) memset(attributes, 0, sizeof attributes); }     /* the next match has new panels */
         else if (sscanf(*step, "server %u %u", &shared.port, &shared.network) == 2) ;

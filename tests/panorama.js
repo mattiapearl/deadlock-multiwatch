@@ -44,6 +44,7 @@ class Panel {
     ClearPanelEvent(name) { delete this.events[name]; }
     DeleteAsync() { this.valid = false; this.all().forEach((p) => { p.valid = false; }); if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); }
     GetPositionWithinWindow() { return this.at; }
+    SetParent(p) { this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = p; p.children.push(this); }
     MoveChildBefore(child, other) { this.children = this.children.filter((c) => c !== child); this.children.splice(this.children.indexOf(other), 0, child); }
     MoveChildAfter(child, other) { this.children = this.children.filter((c) => c !== child); this.children.splice(this.children.indexOf(other) + 1, 0, child); }
     BHasHoverStyle() { return this.hover; }
@@ -51,7 +52,7 @@ class Panel {
     SetValueNoEvents(value) { this.value = value; }
 }
 const hud = new Panel('CitadelHud', null, 'Hud'), core = new Panel('Panel', hud, '', { class: 'HudCore' });
-for (const id of ['CitadelHudDamageReport', 'PingIndicator', 'gameplay_hud_alive', 'minimap_persp', 'cursor_mode', 'TopBar', 'HudEventIndicatorsPanel', 'CitadelHudGameAnnouncements', 'stunned_screen_effect', 'LowHealthWarning']) new Panel('Panel', core, id).hittest = true;
+for (const id of ['CitadelHudDamageReport', 'PingIndicator', 'gameplay_hud_alive', 'minimap_persp', 'cursor_mode', 'ToastManager', 'TopBar', 'HudEventIndicatorsPanel', 'CitadelHudGameAnnouncements', 'stunned_screen_effect', 'LowHealthWarning']) new Panel('Panel', core, id).hittest = true;
 new Panel('Panel', new Panel('Panel', new Panel('Panel', core, 'spectate_bar'), 'SpectateTopBar'), 'spectate_target');
 const ground = new Panel('Panel', hud, 'MwBack'), watchBox = new Panel('Panel', hud, 'MwBox'), root = new Panel('Panel', hud, 'MwRoot'), front = new Panel('Panel', hud, 'MwFront');
 hud.size = root.size = [2560, 1440];

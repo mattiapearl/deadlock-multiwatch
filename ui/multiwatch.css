@@ -20,7 +20,6 @@
 /* the names and logos of the teams: beside the name of a player, under their souls at the top, in place of the name of a patron, and with the player at the abilities */
 .MwBadge { flow-children: right; horizontal-align: center; vertical-align: center; }
 .MwOfTeam .MwBadge { horizontal-align: left; }
-.MwNames .MwOfTeam { margin-left: 10px; vertical-align: center; }
 .MwUnderBar { horizontal-align: left; vertical-align: top; width: 108px; height: 18px; }
 .MwPlate { horizontal-align: center; max-width: 108px; font-family: VALVEOracle, Reaver, sans-serif; font-weight: bold; font-size: 15px; color: #D4870C; text-align: center; white-space: nowrap; text-overflow: shrink; text-shadow: 0px 0px 4px 3.0 #10130D; }
 .MwPlate2 { color: #4E76C4; }
@@ -50,7 +49,7 @@
 .MwPointed .MwActive #MwInside { border-top: 2px solid #69E799; }
 #MwCalled:hover { background-color: #FFEFD730; }
 #MwCalled .MwHeroName { font-size: 22px; text-shadow: 0px 0px 4px 3.0 #10130D; }
-#MwCalled .MwPlayerName { font-size: 16px; text-shadow: 0px 0px 4px 3.0 #10130D; }
+#MwCalled .MwPlayerName { font-size: 16px; max-width: 160px; text-overflow: ellipsis; text-shadow: 0px 0px 4px 3.0 #10130D; }
 #MwTools, #MwMainTools { flow-children: right; horizontal-align: right; vertical-align: top; margin: 8px 8px 0px 0px; background-color: #10130Dc0; border-radius: 4px; }
 #MwMainTools { margin: 340px 22px 0px 0px; }        /* the main view beside windows: below the game's own box and messages */
 .MwAlone #MwSound { visibility: collapse; }        /* no other view is open */
@@ -70,6 +69,9 @@
 #MwCornerBL { horizontal-align: left; vertical-align: bottom; }
 #MwCornerBR { horizontal-align: right; vertical-align: bottom; }
 
+#MwBought, #MwBoughtMain { horizontal-align: right; vertical-align: bottom; width: fit-children; height: 63%; margin-right: 8px; flow-children: down; }      /* as high as the game puts it */
+.MwNo_purchases #MwBought { visibility: collapse; }
+#MwBought .MwGone, #MwBoughtMain .MwGone { opacity: 0.0; transition-property: opacity; transition-duration: 0.3s; }
 #MwNote { horizontal-align: center; vertical-align: top; margin-top: 70px; padding: 3px 12px 3px 12px; background-color: #10130Dc0; font-family: VALVEPulp, Noto Sans, sans-serif; font-size: 18px; color: #FFEFD7; visibility: collapse; }       /* below name and team */
 #MwNote.MwVisible { visibility: visible; }
 
@@ -94,12 +96,13 @@
 .MwHeard #MwSound .MwIcon, .MwFlying #MwSource .MwIcon { wash-color: #69E799; }
 .MwGlyphHalf { width: 2px; height: 100%; horizontal-align: center; background-color: #FFEFD7; }
 /* our own box in place of the game's "Spectating": who it is and, with the mouse pointer, the way to the options */
-#MwBox { flow-children: right; horizontal-align: right; vertical-align: top; margin: 42px 22px 0px 0px; }        /* below the game's number of spectators */
-#MwBox > .MwIcon { margin-right: 8px; img-shadow: 0px 0px 4px 3.0 #10130D; }
+#MwBox { flow-children: down; horizontal-align: right; vertical-align: top; margin: 38px 14px 0px 0px; }         /* below the game's number of spectators, beside the portraits */
+#MwBox > Panel { flow-children: right; horizontal-align: right; }
+#MwBox > Panel > .MwIcon { margin-right: 8px; img-shadow: 0px 0px 4px 3.0 #10130D; }
 #MwBox Label { text-shadow: 0px 0px 4px 3.0 #10130D; }
 #MwBoxName { vertical-align: center; }
-#MwBoxName .MwHeroName { font-size: 24px; }
-#MwBoxName .MwPlayerName { font-size: 16px; }
+#MwBoxName .MwHeroName { font-size: 22px; }
+#MwBoxName .MwPlayerName { font-size: 16px; max-width: 120px; text-overflow: ellipsis; }
 .MwPick { tooltip-position: bottom; horizontal-align: left; vertical-align: top; width: 30px; height: 20px; border-radius: 3px; background-color: #10130Dc0; opacity: 0.6; }
 .MwPick:hover { opacity: 1; background-color: #2e2c27; }
 .MwPick.MwChosen { opacity: 1; background-color: #2B7047; }
@@ -269,6 +272,9 @@
 .MwPart_crosshair Label { font-size: 72px; font-weight: thin; }
 .MwPart_stamina { horizontal-align: center; margin: 0px 0px 316px 0px; }
 .MwCharge { width: 30px; height: 7px; margin: 0px 3px 0px 3px; background-color: #FFEFD7; }
+.MwPart_purchases { horizontal-align: right; vertical-align: top; margin: 250px 12px 0px 0px; padding: 6px; border-radius: 0px; background-color: gradient( linear, 0% 0%, 100% 100%, from( #259776 ), to( #1b3d33 ) ); }
+.MwPart_purchases .MwItem { width: 48px; height: 48px; }
+.MwPart_purchases Label { font-size: 26px; margin-left: 8px; }
 .MwPart_casts { flow-children: down; horizontal-align: center; margin: 0px 0px 206px 0px; }
 .MwPart_casts Label { font-size: 26px; horizontal-align: center; }
 .MwCast { width: 190px; height: 8px; background-color: gradient(linear, 0% 0%, 100% 0%, from(#FFEFD7), color-stop(0.6, #FFEFD7), color-stop(0.61, #FFEFD730), to(#FFEFD730)); }

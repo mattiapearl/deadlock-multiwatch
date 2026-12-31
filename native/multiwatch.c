@@ -39,6 +39,8 @@ extern void game_place(u8 *bar, float width, float height), game_place_plain(u8 
 extern void game_souls_target(u8 *panel, void *event); /* souls panel: "another player is being watched" */
 extern u64 game_message0(u8 *panel, void *message), game_message1(u8 *panel, void *message), game_message2(u8 *panel, void *message);
 extern u64 game_message3(u8 *panel, void *message), game_message4(u8 *panel, void *message);
+extern u64 game_bought(u8 *panel, void *message);
+extern void game_toast(u8 *panel, u32 *item, u8 sold, u8 loud);
 extern void game_crosshair_renew(u8 *panel, void *event);        /* crosshair panel: make its parts (they depend on the hero) again */
 extern void game_health_clear(u8 *panel, void *event);           /* health panel: forget the damage and healing numbers beside the bar */
 extern u8 *game_viewed_pawn(u8 flag);
@@ -62,7 +64,7 @@ extern void *(*imp_GetModuleHandleA)(const char *);
 extern void *(*imp_GetProcAddress)(void *, const char *);
 
 /* field offsets, written by patcher.py */
-struct { int scene_node, origin, camera_angles, crouch, hero_pawn, life_state, eye_angles, team, card_slot, level_slot; } mw_offsets = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+struct { int scene_node, origin, camera_angles, crouch, hero_pawn, life_state, eye_angles, team, abilities, list, kind, card_slot, level_slot; } mw_offsets = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
 
 /* "viewed player" override: while mw_override_thread is this thread, the game's two viewed-pawn functions return mw_override_pawn */
 u8 *mw_override_pawn = 0; u32 mw_override_thread = 0;
@@ -82,6 +84,7 @@ typedef struct {
     float camera_at[3], angles[3], player_at[3];    /* where its camera and its player are this frame */
     int free; float speed[3]; double flown;         /* attribute mw_free: 0 = the camera follows the player; see fly() */
     u32 shown;                                      /* the last main picture together with which it was drawn */
+    u32 times, first_time;                          /* counts its pictures; the count when they were last measured */
     visibility from[2];                             /* what can be seen from there */
 } window;
 enum { WINDOWS = 6 };
@@ -293,6 +296,7 @@ static void fly(window *w)
     }
 }
 
+static void is_drawn(window *w) { if (w->shown != drawn) w->times++; w->shown = drawn; }
 u8 mw_camera(u8 *panel, float *origin, float *angles, float *znear, float *zfar, float *fov)
 {
     window *w = window_of(panel); u8 *pawn, *node; const float *o, *a; double sp, cp, sy, cy; int i;
@@ -301,7 +305,7 @@ u8 mw_camera(u8 *panel, float *origin, float *angles, float *znear, float *zfar,
         fly(w);
         for (i = 0; i < 3; i++) { origin[i] = w->player_at[i] = w->camera_at[i]; angles[i] = w->angles[i]; }
         *znear = 2; *zfar = view_distance(); *fov = field_of_view(w);
-        w->shown = drawn; w->smoothed = 0;
+        is_drawn(w); w->smoothed = 0;
         return 1;
     }
     pawn = hero(w->wanted - 1); node = pawn ? *(u8 **)(pawn + mw_offsets.scene_node) : 0;
@@ -316,7 +320,7 @@ u8 mw_camera(u8 *panel, float *origin, float *angles, float *znear, float *zfar,
     angles[0] = a[0]; angles[1] = a[1]; angles[2] = 0;
     *znear = 2; *zfar = view_distance(); *fov = field_of_view(w);
     for (i = 0; i < 3; i++) { w->camera_at[i] = origin[i]; w->angles[i] = angles[i]; w->player_at[i] = o[i] + (i == 2 ? 36 : 0); }
-    w->shown = drawn;
+    is_drawn(w);
     return 1;
 }
 
@@ -514,7 +518,7 @@ static void bind(window *w, u8 *ui, u32 player, int depth)
 
 /* ---- what the script needs to know */
 static u16 s_want, s_request, s_blocked, s_main, s_players, s_dead, s_team, s_cursor, s_ctrl, s_slot, s_save, s_saved, s_pane, s_part, s_time,
-    s_free, s_goto, s_eye, s_sound, s_docked, s_order, s_order_n, s_order_done, s_order_refused, s_state, s_states;
+    s_free, s_goto, s_eye, s_sound, s_docked, s_order, s_order_n, s_order_done, s_order_refused, s_state, s_states, s_view;
 
 static void publish_cards(u8 *ui, int depth)        /* top-bar cards get attribute mw_slot = their player number */
 {
@@ -527,7 +531,7 @@ static void symbols(void)
 {
     if (s_want) return;
     s_want = ui_symbol("mw_want"); s_request = ui_symbol("mw_request"); s_blocked = ui_symbol("mw_blocked"); s_main = ui_symbol("mw_main"); s_players = ui_symbol("mw_players");
-    s_dead = ui_symbol("mw_dead"); s_team = ui_symbol("mw_team"); s_cursor = ui_symbol("mw_cursor"); s_ctrl = ui_symbol("mw_ctrl"); s_slot = ui_symbol("mw_slot"); s_save = ui_symbol("mw_save"); s_saved = ui_symbol("mw_saved");
+    s_view = ui_symbol("mw_view"); s_dead = ui_symbol("mw_dead"); s_team = ui_symbol("mw_team"); s_cursor = ui_symbol("mw_cursor"); s_ctrl = ui_symbol("mw_ctrl"); s_slot = ui_symbol("mw_slot"); s_save = ui_symbol("mw_save"); s_saved = ui_symbol("mw_saved");
     s_pane = ui_symbol("mw_pane"); s_part = ui_symbol("mw_part"); s_time = ui_symbol("mw_time");
     s_free = ui_symbol("mw_free"); s_goto = ui_symbol("mw_goto"); s_eye = ui_symbol("mw_eye"); s_sound = ui_symbol("mw_sound"); s_docked = ui_symbol("mw_docked");
     s_order = ui_symbol("mw_order"); s_order_n = ui_symbol("mw_order_n"); s_order_done = ui_symbol("mw_order_done"); s_order_refused = ui_symbol("mw_order_refused");
@@ -544,11 +548,15 @@ static void request(void)
     else if (left) { left = 0; ui_set(root, s_request, NEXT); }
 }
 
-static void measure(void)                           /* attribute mw_time: how long a picture takes, in microseconds, over the last half second */
+static void measure(void)                           /* attribute mw_time, of the main picture and of every window: how long a picture takes, in microseconds, over the last half second */
 {
-    static double since; static u32 first; double now = imp_Plat_FloatTime();
+    static double since; static u32 first; double now = imp_Plat_FloatTime(); window *w;
     if (now - since < 0.5) return;
     if (now - since < 5 && drawn != first) ui_set(root, s_time, (int)((now - since) * 1000000 / (drawn - first)));     /* longer: the game was busy with something else */
+    for (w = windows; w < windows + WINDOWS; w++) {
+        if (w->ui && now - since < 5) ui_set(w->ui, s_time, w->times != w->first_time ? (int)((now - since) * 1000000 / (w->times - w->first_time)) : 0);
+        w->first_time = w->times;
+    }
     since = now; first = drawn;                     /* not the HUD's own frames: the game brings the HUD up to date only for every second picture */
 }
 
@@ -671,6 +679,73 @@ u8 *mw_hits(u8 flag)
     return !w ? game_viewed_pawn(flag) : w->free ? 0 : hero(w->wanted - 1);
 }
 
+/* "Item purchased": the game makes this notice for the watched player only and puts it at the edge of the whole screen. Here every view
+   asks for its own player, and each new notice gets the attribute mw_view = number of its view + 1; the script puts it there. Only the
+   view that is heard makes the sound. */
+static int silent;
+
+static void name_notices(int view)
+{
+    u8 *all = ui_find(ui_parent(root), "ToastManager"); int i, n;
+    for (i = 0, n = all ? ui_count(all) : 0; i < n; i++) { u8 *c = ui_child(all, i); if (c && ui_get(c, s_view, 0) == 0) ui_set(c, s_view, view + 1); }
+}
+
+void mw_toast(u8 *panel, u32 *item, u8 sold, u8 loud) { game_toast(panel, item, sold, silent ? 0 : loud); }
+
+/* A dead player buys as "nobody", and the game takes every dead player for that one. What they own tells who it was: the item is there, or gone
+   when it was sold, together with the message, but not in the last picture. So this keeps what every player owned in the last picture */
+#define ITEMS 64
+static u32 owned[30 * ITEMS];
+static __declspec(noinline) u32 *owned_by(int slot) { return owned + slot * ITEMS; }
+
+static void owns(u8 *pawn, u32 *items)
+{
+    u8 *list = pawn + mw_offsets.abilities + mw_offsets.list; int i, n = *(int *)list; u32 *h = *(u32 **)(list + 8);
+    if (n < 0 || n > ITEMS || !h) n = 0;
+    for (i = 0; i < ITEMS; i++) {
+        u8 *e = i < n && h[i] != ~0u ? game_entity_by_index(game_entities, h[i] & 0x7fff) : 0;
+        items[i] = e && handle_of(e) == h[i] ? *(u32 *)(e + mw_offsets.kind) : 0;
+    }
+}
+
+static void remember_items(void)
+{
+    int s;
+    for (s = 0; s < 30; s++) { u8 *p = hero(s); if (p) owns(p, owned_by(s)); else __stosb((u8 *)owned_by(s), 0, ITEMS * 4); }
+}
+
+static int amount(const u32 *items, u32 item) { int i, n = 0; for (i = 0; i < ITEMS; i++) n += items[i] == item; return n; }
+
+static u8 *dead_buyer(u32 item, int sold)
+{
+    static u32 now[ITEMS]; int s;
+    for (s = 0; s < 30; s++) {
+        u8 *p = hero(s); int more;
+        if (!p || !p[mw_offsets.life_state]) continue;
+        owns(p, now); more = amount(now, item) - amount(owned_by(s), item);
+        if (sold ? more < 0 : more > 0) { owns(p, owned_by(s)); return p; }     /* the next message is about somebody else */
+    }
+    return 0;
+}
+
+u64 mw_bought(u8 *panel, void *message)
+{
+    window *w, *ears = heard_window(); u64 r = 0; int i, dead; u8 *buyer = 0;
+    if (!root) return game_bought(panel, message);
+    dead = *(int *)((u8 *)message + 0x50) == -1;
+    if (dead) buyer = dead_buyer(*(u32 *)((u8 *)message + 0x48), ((u8 *)message)[0x4c]);
+    silent = ears != 0;
+    if (!dead || (buyer && buyer == game_viewed_pawn(1))) { r = game_bought(panel, message); name_notices(0); }
+    for (i = 1; i < WINDOWS; i++) {
+        u8 *pawn; saved s;
+        w = &windows[i];
+        if (w->free || !w->shown || drawn - w->shown > 8 || (pawn = hero(w->wanted - 1)) == 0 || (dead && pawn != buyer)) continue;
+        silent = ears != w; s = override_on(pawn); game_bought(panel, message); override_off(s); name_notices(i);
+    }
+    silent = 0;
+    return r;
+}
+
 /* ---- dock.py, buttons outside the game: both use the same piece of memory. It puts one order at a time there, the script carries it out
    (attributes mw_order...) and describes what is on the screen (mw_state...). Numbers of orders: orders = the newest one, taken = it is dealt with,
    claimed = the script gets it now, refused = it was not carried out, given_up = the dock does not wait for it any longer, so it must not happen any more */
@@ -754,6 +829,7 @@ void mw_frame(u8 *hud)
     symbols();
     pane = blocked ? 0 : (u32)ui_get(root, s_pane, 0);
     publish(hud);
+    remember_items();
     measure();
     request();
     settings(was_root); talk(root != was_root); was_root = root;

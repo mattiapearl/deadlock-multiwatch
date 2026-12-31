@@ -240,7 +240,7 @@ To switch POVs, click a view on the **Scenes** tab, then click a player or a sav
 | **Overlay** | Choose all scenes, this scene or one view. Pick a preset above the preview or toggle HUD elements by clicking them in the preview or on their tiles. Border and shadow sit below the preview. The spectator box setting sits beside it. |
 | **Cameras** | Load, save, rename, reposition or delete [saved cameras](#saved-cameras) |
 | **Teams** | Edit or swap [team names and logos](#team-names-and-logos) |
-| **Settings** | Portrait buttons, messages and the startup page |
+| **Settings** | Portrait buttons, messages, startup page and frame rate |
 
 ![Overlay controls for a single view, with a HUD preview and individual toggles](docs/overlay.jpg)
 
@@ -265,9 +265,9 @@ The dock works in a browser. OBS and a physical Stream Deck still need testing.
 
 ## The game's spectator box
 
-Under **Options → Overlay**, you can keep Deadlock's spectator box in the top right, hide it or replace it with a smaller one showing just the player and a settings gear. Each scene can use a different option. Split screen always uses player labels without a box.
+By default you get a smaller spectator box in the top right with the player's name and the team name if you've set one. The settings gear only shows when the cursor is up. Under **Options → Overlay**, you can bring back Deadlock's box or hide both. Each scene can use a different option. Split screen always uses player labels without a box.
 
-![Compact spectator box with the player's name and the settings gear](docs/box.jpg)
+![Compact spectator box with the player's name and team](docs/box.jpg)
 
 ## Split screen
 
@@ -310,6 +310,8 @@ If you're dropping frames, close a view, lower the resolution or cut the draw di
 
 Add a third view or more and you'll get a warning, followed three seconds later by your FPS before and after the change. You'll also get a warning if you stay below 40 FPS. Hover over a button to check your current FPS.
 
+The [dock](#dock-second-screen-obs-stream-deck) shows live FPS for each view. **≈** means the FPS for a scene is an estimate. After a few seconds with that layout and number of views, you'll see your actual FPS instead. Turn it off under **Settings → Frame rate**.
+
 To mute the warnings, press **J** and click **Don't show again**, or go to **Options → Settings → Messages → No warnings**. **None** also hides short messages like scene names.
 
 ## Options
@@ -346,8 +348,10 @@ You can toggle the whole small HUD or pick individual elements.
 |---|---|
 | Player | Name, team, health, level, souls, respawn timer, player and team names by the abilities |
 | Combat | Abilities, buffs, debuffs, crosshair, ammo, stamina, cast bars and effect text |
-| Items | Active items, passive item cooldowns and full inventory |
+| Items | Active items, passive item cooldowns, full inventory and purchases |
 | Window | Border width, colour and shadow |
+
+Purchases show up in the buyer's view for 5 seconds, even if they're dead. You can change that to 1–15 seconds.
 
 Changes apply immediately. Give the game two seconds to save your last edit before closing it.
 
@@ -457,7 +461,8 @@ These fields go under `window`. Toggles take `true` or `false`.
 | `clean` | Hide view labels and buttons |
 | `sound` | Audio source. `0` is the main view, `1`–`5` are the extra views and `-1` follows the active view. |
 | `scene` | Starting scene, 1–12. Use `0` for none. |
-| `box` | Spectator box. Use `game` for Deadlock's, `own` for the compact version or `hidden` for neither. |
+| `box` | Spectator box. Use `own` for the compact version (default), `game` for Deadlock's or `hidden` for neither. |
+| `purchase_time` | How long purchases stay on screen in seconds (1–15, default 5) |
 | `objectives` | Show objective health bars in split screen. Off by default. |
 | `x`, `y`, `width` | First window's position and width relative to a 1080 px tall screen. Width ranges from 360 to 1600. |
 | `border`, `shadow` | Border width (0–8) and shadow toggle |
@@ -484,7 +489,7 @@ Three other sections control the extra views.
 It's easiest to set these up in-game. If you're editing the file directly, copy an existing entry.
 
 - `setups` holds up to 12 scenes. Each scene lists its `views` with the main view first. A view can have a `player` (portrait slot 1–12 from the left), `place`, `camera` (e.g. `"#3"` for saved camera 3) and `look`. Omit `player` to keep whoever's already in that view.
-- A scene or individual view can override any `show` field in its `look`, plus `hud`, `border`, `border_color`, `shadow`, `box` and `objectives` from `window`.
+- A scene or individual view can override any `show` field in its `look`, plus `hud`, `border`, `border_color`, `shadow` and `purchase_time` from `window`. Only scenes can override `box` and `objectives`.
 - `cameras` holds up to 24 saved angles. Each has a `number`, `name`, `key` and `at` in the format `"x y z pitch yaw"`.
 - `styles` holds up to six presets. Give each a `name` and a `look` with just the settings it overrides.
 

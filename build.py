@@ -51,14 +51,15 @@ CHOICES = {                                                                     
                'width': dict(default=640, min=360, max=1600), 'hud': dict(default=True),
                'border': dict(default=1, min=0, max=8), 'border_color': dict(default='#FFEFD740', pattern='^(team|#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?)$'),
                'shadow': dict(default=True), 'buttons': dict(default=True),     # buttons: below the portraits, while the pointer is shown
-               'box': dict(default='game', values=['game', 'own', 'hidden']),   # the game's "Spectating" with the keys
+               'box': dict(default='own', values=['game', 'own', 'hidden']),    # instead of the game's "Spectating" with the keys
+               'purchase_time': dict(default=5, min=1, max=15),                 # seconds a notice of a purchase stays; 5 in the game
                'objectives': dict(default=False),                               # the game's health bars of objectives and of the mid boss in a split screen, where they lie on a view
                'messages': dict(default='all', values=['all', 'no_warnings', 'none']), 'clean': dict(default=False),
                'sound': dict(default=0, min=-1, max=WINDOWS - 1),               # the view that is heard, -1: always the active one
                'scene': dict(default=2, min=0, max=12),                         # the setup in use: its look counts. 0: none
                'guide': dict(default=True)},                                    # the page to start with opens by itself, once
     'places': {f'window_{n}': dict(default='', pattern=PLACE) for n in range(2, WINDOWS)},
-    'show': {name: dict(default=True) for name in ('name', 'health', 'level', 'souls', 'abilities', 'active_items', 'passive_items', 'items', 'buffs', 'crosshair', 'stamina', 'casts', 'status')}
+    'show': {name: dict(default=True) for name in ('name', 'health', 'level', 'souls', 'abilities', 'active_items', 'passive_items', 'items', 'buffs', 'crosshair', 'stamina', 'casts', 'purchases', 'status')}
             | {'team': dict(default=True), 'name_above': dict(default=False)},                              # name and team right above the abilities
     'teams': {'names': dict(default='below', values=['below', 'instead', 'off']),       # below or instead of The Hidden King (1) and The Archmother (2)
               'logos': dict(default=False),
@@ -73,7 +74,7 @@ SETUPS = {'most': 12,                                                           
                     'tiles': CHOICES['window']['tiles'], 'sound': CHOICES['window']['sound']},
           'view': {'player': dict(default=0, min=0, max=12), 'place': dict(default='', pattern=PLACE),      # its views, the main one first. player: number of the portrait
                    'camera': dict(default='', pattern=f'^(#[1-9][0-9]?|{SPOT})?$')},                        # from the left, 0 = whoever is there. camera: #number of a saved one
-          'look': {**CHOICES['show'], **{name: CHOICES['window'][name] for name in ('hud', 'border', 'border_color', 'shadow', 'box', 'objectives')}},
+          'look': {**CHOICES['show'], **{name: CHOICES['window'][name] for name in ('hud', 'border', 'border_color', 'shadow', 'box', 'purchase_time', 'objectives')}},
                                                                                 # what a setup, and a view in it ("look"), can have different from the groups window and show
           'cameras': 24,                                                        # saved cameras: places on the map that a view can show instead of a player
           'camera': {'number': dict(default=0, min=0, max=24), 'name': dict(default='', pattern=NAME), 'key': dict(default='', values=KEYS), 'at': dict(default='', pattern=f'^({SPOT})?$')}}
@@ -82,7 +83,7 @@ STANDARD = [{'name': 'Main view only', 'key': 'f5', 'views': [{}]}, {'name': 'On
             {'name': 'One large, two small', 'key': 'f9', 'split': True, 'tiles': 'main', 'views': [{}, {}, {}]},
             {'name': 'Left team', 'key': 'f10', 'split': True, 'views': [{'player': n} for n in range(1, 7)]},
             {'name': 'Right team', 'key': 'f11', 'split': True, 'views': [{'player': n} for n in range(7, 13)]}]      # as in settings.json
-STYLES = [{'name': 'Simple', 'look': dict.fromkeys(('level', 'souls', 'active_items', 'passive_items', 'items', 'buffs', 'crosshair', 'stamina', 'casts'), False)},
+STYLES = [{'name': 'Simple', 'look': dict.fromkeys(('level', 'souls', 'active_items', 'passive_items', 'items', 'buffs', 'crosshair', 'stamina', 'casts', 'purchases'), False)},
           {'name': 'Full'},
           {'name': 'Stream', 'look': {'border': 2, 'border_color': 'team', 'box': 'hidden'}}]
 DOCK = {'dock': {'on': dict(default=True), 'port': dict(default=8790, min=1024, max=65535), 'password': dict(default='', pattern='^[A-Za-z0-9_-]{0,64}$')}}

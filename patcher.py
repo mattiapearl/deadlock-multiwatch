@@ -92,10 +92,16 @@ class Image:
         need(len(found) == 1, f'class {cls}: found {len(found)} function tables')
         return found[0]
 
-    def field(self, name):              # offset of a networked/schema field: record {char *name; type; int32 offset; ...}
-        offsets = set()
-        for p in self.all(b'\0' + name.encode() + b'\0'):
-            offsets |= {i32(self.mem, q + 16) for q in self.all(struct.pack('<Q', self.base + p + 1), 8)}
+    def fields(self, name):            # records of the networked/schema fields with this name: {char *name; type; int32 offset; ...}
+        return [q for p in self.all(b'\0' + name.encode() + b'\0') for q in self.all(struct.pack('<Q', self.base + p + 1), 8)]
+
+    def field(self, name, beside=None):                 # its offset. Several classes have it: the one whose record is close to the one of "beside"
+        found = self.fields(name)
+        if beside:
+            here = self.fields(beside)
+            need(len(here) == 1, f'field {beside}: found {len(here)} records')
+            found = [q for q in found if abs(q - here[0]) < 0x2000]
+        offsets = {i32(self.mem, q + 16) for q in found}
         need(len(offsets) == 1, f'field {name}: found {sorted(offsets)}')
         return offsets.pop()
 
@@ -251,6 +257,16 @@ def locate(img):
     for i, m in enumerate(site['message']):
         f = sym[f'game_message{i}'] = img.target(m + 3)
         need(any(img.target(c + 1) == site['viewed'][0] for c in img.search('E8 ?? ?? ?? ??', f, f + 0x150)), f'message {i}: does not ask for the viewed pawn')
+    # "Item purchased": the panel with the wanted items registers a handler, lea rcx,[handler] ; mov [rbp-20h],rdi (the panel), which asks for
+    # the viewed pawn and at its end makes the notice: mov rcx,rsi ; mov [rsp+80h],eax ; call
+    name, vt = img.string('UserMsg_ItemPurchaseNotification'), img.vtable('CCitadel_Hud_Quickbuy')
+    regs = [r for m in tables if img.target(m + 3) == vt for r in img.search('48 8D 0D ?? ?? ?? ?? 48 89 7D', m, m + 0x600)
+            if any(img.target(t + 3) == name for t in img.search('48 8D 05 ?? ?? ?? ??', img.target(r + 3), img.target(r + 3) + 0x60))]
+    need(len(regs) == 1, f'purchases: found {len(regs)}')
+    site['bought'], f = regs[0], img.target(regs[0] + 3)
+    need(any(img.target(c + 1) == site['viewed'][0] for c in img.search('E8 ?? ?? ?? ??', f, f + 0x90)), 'purchases: does not ask for the viewed pawn')
+    site['toast'] = img.one('notice of a purchase', '48 8B CE 89 84 24 ?? ?? ?? ?? E8 ?? ?? ?? ?? FF D3', f, f + 0x120) + 10
+    sym['game_bought'], sym['game_toast'] = f, img.target(site['toast'] + 1)
     # the health panel's handler for that event only jumps to "forget the numbers", as its handler for "new hero" does at its end
     clear, f = sym['game_health_clear'], sym['game_message0']
     need(mem[clear] == 0xE9 and any(img.target(j + 1) == img.target(clear + 1) for j in img.search('E9 ?? ?? ?? ??', f, f + 0x200)), 'health panel event: unexpected code')
@@ -282,6 +298,7 @@ def locate(img):
     f = img.one('top-bar card', '40 57 48 81 EC 60 01 00 00 48 8B F9 8B 89 ?? ?? ?? ?? 83 F9 FF')
     offsets = [img.field(n) for n in ('m_pGameSceneNode', 'm_vecAbsOrigin', 'm_angClientCamera', 'm_flCrouchFraction', 'm_hHeroPawn', 'm_lifeState',
                                       'm_angEyeAngles', 'm_iTeamNum')]
+    offsets += [img.field('m_CCitadelAbilityComponent', 'm_angClientCamera'), img.field('m_vecAbilities'), img.field('m_nSubclassID')]
     offsets += [i32(mem, f + 14), i32(mem, level + 2)]
     need(all(0 < o < 0x8000 for o in offsets), f'field offsets look wrong: {offsets}')
     # The game's minimap asks the watched pawn for a modifier without checking that it has any. The camera of a spectator has none, and
@@ -504,6 +521,8 @@ def patch(data, obj=None):
         write(site['game_' + key] + 3, struct.pack('<i', where['mw_' + key] - (site['game_' + key] + 7)))
     for i, a in enumerate(site['message']):
         write(a + 3, struct.pack('<i', where[f'mw_message{i}'] - (a + 7)))
+    write(site['bought'] + 3, struct.pack('<i', where['mw_bought'] - (site['bought'] + 7)))
+    write(site['toast'], b'\xe8' + jump(site['toast'], where['mw_toast']))
     for key in ('event', 'camera', 'place', 'listener'):
         write(site[key], struct.pack('<Q', img.base + where['mw_' + key]))
     for a in site['unhide'] + [site['cursor']]:

@@ -132,6 +132,7 @@
             stands: '', stood: '', from: 0, went: 0, fixed: false };            // stands: where its camera was sent, "#3" or a place, until it is steered away; stood: where that turned out to be; from: the saved camera it came from; went: when. fixed: the scene names its player
         const picture = make('Panel', view, 'MwPicture', { hittest: 'true' });  // takes the mouse for the picture
         v.small = make('Panel', view, 'MwHud', { class: 'spec_mode player_selected viewing_as_player view_is_in_eye ShowGoldAndAPOnHud', hittest: 'false' });
+        v.bought = make('Panel', view, 'MwBought', { hittest: 'false' });       // the game's notices of purchases, see showPurchases()
         v.note = make('Label', view, 'MwNote', { hittest: 'false' });
         make('Panel', view, 'MwMark', { hittest: 'false' });                    // a frame that says for a moment: this is the active view now
         v.inside = make('Panel', win, 'MwInside', { hittest: 'false' });        // name and team, over the picture and without a background
@@ -267,6 +268,25 @@
         const hex = (name) => encodeURIComponent(name.replace(/[\ud800-\udfff]/gu, '')).replace(/%(..)|./g, (c, code) => (code || c.charCodeAt(0).toString(16)).toLowerCase()) || '-';
         const line = `echo mw_teams ${names} ${+!!logos} ${hex(name_1)} ${hex(name_2)} ${logoOf(1) || '-'} ${logoOf(2) || '-'}`;
         if (line !== toldMenu) command(toldMenu = line);
+    }
+    // "Item purchased": the patched client has the game make its notice for the player of every view, and writes the number of the view + 1 on
+    // it. The game keeps each notice and removes it after some seconds, so here it only moves to its view, or becomes invisible.
+    const boughtMain = make('Panel', ground, 'MwBoughtMain', { hittest: 'false' });                 // the notices of the main view over the whole screen, where the game puts them
+    const boughtBy = (v) => (v.k ? [v.bought] : [v.bought, boughtMain]).flatMap((p) => p.Children());
+    function showPurchases() {                  // ten times a second. The game never takes back a notice that was moved, so its time is kept here
+        const all = hud.FindChildTraverse('ToastManager');
+        for (const notice of all ? all.Children() : []) {
+            const v = notice.BHasClass('QuickbuyPurchaseToast') && views[notice.GetAttributeInt('mw_view', 0) - 1];
+            if (!v) continue;
+            notice.SetParent(v.k || split() ? v.bought : boughtMain);
+            notice.SetAttributeInt('mw_since', ticks);
+        }
+        boughtMain.visible = !split() && options.seen(0, 'purchases');
+        for (const v of views) for (const notice of boughtBy(v)) {
+            const left = notice.GetAttributeInt('mw_since', 0) + 10 * sees(v, 'purchase_time') - ticks;
+            notice.SetHasClass('MwGone', left <= 3);
+            if (left <= 0) notice.DeleteAsync(0);
+        }
     }
     function showTeams() {                      // ten times a second
         const on = ready();
@@ -800,8 +820,9 @@
             said: spoken, max: rules.window.views.max + 1, setup: state.scene, changed: on && changed(),
             players: !on ? [] : cards.slice(0, 12).filter((c) => c.card.IsValid()).map((c) => ({ n: seat(c.n), hero: nameOf(c.n), name: text(c.card, 'PlayerName'),
                 team: sideOf(c) - 1, dead: c.card.BHasClass('Dead') })),
-            views: !on ? [] : drawing(onScreen()).map(([x, y, w, h], k) => ({ k, player: seat(playerOf(list[k])), free: freeOf(list[k]), camera: spotOf(list[k]), x, y, w, h })),
-            setups: chosen.setups.map((setup) => ({ name: setup.name, key: keyName(setup.key), views: drawing(setup), sources: setup.views.map(sourceOf) })),
+            views: !on ? [] : drawing(onScreen()).map(([x, y, w, h], k) => ({ k, player: seat(playerOf(list[k])), free: freeOf(list[k]), camera: spotOf(list[k]), x, y, w, h,
+                fps: list[k].k ? perSecond(list[k].win.GetAttributeInt('mw_time', 0)) : fps() })),
+            setups: chosen.setups.map((setup) => ({ name: setup.name, key: keyName(setup.key), views: drawing(setup), sources: setup.views.map(sourceOf), fps: expected(setup) })),
             cameras: chosen.cameras.map((c) => ({ n: c.number, name: c.name, key: keyName(c.key) })),
             teams: [1, 2].map((side) => ({ name: chosen.teams['name_' + side], logo: chosen.teams['logo_' + side], game: theirName(side) })), logos: LOGOS,
             styles: options.styles.map((style) => style.name), style: { all: options.styleAt('all'), scene: options.styleAt('scene'), views: list.map((_, i) => options.styleAt(i)) } });
@@ -814,7 +835,30 @@
     // Every view is a whole picture more for the game to draw, so what it costs is said when there are more of them than ever since the start,
     // and once more when the game stays slow.
     let told = 0, drawn = 1, most = 2, slow = 0, slowest = 1;   // number of the last notice; pictures now; the most so far; seconds below LOW; pictures when that was said
-    const fps = () => { const t = read('mw_time'); return t > 0 ? Math.round(1e6 / t) : 0; };
+    const perSecond = (t) => t > 0 ? Math.round(1e6 / t) : 0, fps = () => perSecond(read('mw_time'));
+    // What the scenes will run at, for the dock: as measured since the start in the same arrangement with as many views. For the others the table
+    // in the README (section "Frame rate") says how arrangements compare, and the measured ones next to it how fast this computer is now.
+    const RATES = { windows: [144, 114, 99, 90, 80, 62], equal: [144, 113, 88, 71, 62, 53], main: [144, 114, 94, 71, 61, 49] };
+    const measured = {};                        // arrangement: { rate: from the table, time: average of one picture in microseconds, n }
+    const arrangement = (at) => [at.split ? at.tiles === 'main' ? 'main' : 'equal' : 'windows', at.views.length];
+    let arranged = '', settled = 0;             // the arrangement on the screen, and for how many seconds
+    function measure() {                        // every second
+        const at = arrangement(onScreen()), t = read('mw_time'), name = at.join();
+        settled = name === arranged ? settled + 1 : 0;
+        arranged = name;
+        if (settled < 3 || !(t > 0) || !ready() || hud.BHasClass('MwCovered')) return;     // before that, half of it belongs to the one before
+        const m = measured[name] = measured[name] || { rate: RATES[at[0]][at[1] - 1], time: 0, n: 0 };
+        m.n = Math.min(m.n + 1, 30);            // slow pictures count in full: that is what the scene costs
+        m.time += (t - m.time) / m.n;
+    }
+    function expected(setup) {                  // [frames per second, measured?]
+        const at = arrangement(setup), own = measured[at.join()], rate = RATES[at[0]][at[1] - 1], all = Object.values(measured).sort((a, b) => b.rate - a.rate);
+        if (own || !all.length) return [own ? perSecond(own.time) : 0, !!own];
+        const light = all.filter((m) => m.rate >= rate).pop(), heavy = all.find((m) => m.rate <= rate), known = light || heavy;      // with less and with more to draw
+        if (!light || !heavy) return [perSecond(known.time * known.rate / rate), false];
+        const part = light.rate > heavy.rate ? (1 / rate - 1 / light.rate) / (1 / heavy.rate - 1 / light.rate) : 0;
+        return [perSecond(light.time + part * (heavy.time - light.time)), false];
+    }
     const pictures = () => ready() && state.open ? opened.length + 1 : 1;
     let spoken = '', refused = false;           // the words of the last notice, for the dock; the last order could not be done
     function tell(text, warning = false) {
@@ -901,6 +945,7 @@
         v.win.style.height = at.height + 'px';
         v.view.style.height = at.h + 'px';
         v.small.style.uiScale = 100 * at.scale + '%';
+        v.bought.style.uiScale = Math.round(100 * clamp(at.scale, .5, 1)) + '%';
         v.small.style.width = at.sheet[0] + 'px';
         v.small.style.height = at.sheet[1] + 'px';
         v.win.SetAttributeInt('mw_part', at.part || 0);                         // the same field of view for all parts of a split screen
@@ -1207,6 +1252,8 @@
     const charges = part('stamina'), cast = part('casts');
     for (let i = 0; i < 3; i++) make('Panel', charges, '', { class: 'MwCharge' });
     label(cast, '', 'PETRIFIED');
+    part('purchases', [item('tech', 'extra_charge')]);
+    label(shown.purchases, '', 'Item Purchased');
     make('Panel', cast, '', { class: 'MwCast' });
     shown.status = label(miniView, 'MwMiniDead', 'DEAD  24');
     const sample = { win: mini, dressed: '' }, over = make('Panel', mini, 'MwInside', { hittest: 'false' });
@@ -1395,8 +1442,16 @@
     function works(name) {                      // whether it changes anything for the scope. The main view beside windows is the game's own picture
         const at = scoped();
         if (options.whole(name)) return typeof at !== 'number';
-        if (at === 0) return state.split ? name !== 'shadow' : name === 'name_above';
+        if (at === 0) return state.split ? name !== 'shadow' : ['name_above', 'purchases', 'purchase_time'].includes(name);
         return true;
+    }
+    function slider(line, name, unit) {
+        const [now, set] = lookOf(name), { min, max } = rules.window[name], bar = make('Slider', line, '', { class: 'HorizontalSlider', direction: 'horizontal' }), value = label(line, '', '');
+        value.AddClass('MwValue');
+        Object.assign(bar, { min, max, increment: 1 });
+        bar.SetPanelEvent('onvaluechanged', guard(() => { const n = Math.round(bar.value); if (n !== now()) change(() => set(n)); }));
+        controls.push(() => { if (Math.round(bar.value) !== now()) bar.SetValueNoEvents(now()); put(value, now() + unit); });
+        return line;
     }
     function marked(panel, name) {              // there only where it works, with a mark where the scope has a value of its own
         controls.push(() => {
@@ -1422,20 +1477,16 @@
         styleRow.visible = works('border');
     });
     const PARTS = { hud: 'Small HUD', name: 'Name', team: 'Team', health: 'Health', level: 'Level', souls: 'Souls', abilities: 'Abilities', active_items: 'Active items', passive_items: 'Cooldowns', items: 'All items',
-        buffs: 'Buffs', crosshair: 'Crosshair', stamina: 'Stamina', casts: 'Cast bars', status: 'Respawn time', name_above: 'Name at abilities' }, thirds = columns(overlay, 3);
+        buffs: 'Buffs', crosshair: 'Crosshair', stamina: 'Stamina', casts: 'Cast bars', purchases: 'Purchases', status: 'Respawn time', name_above: 'Name at abilities' }, thirds = columns(overlay, 3);
     Object.keys(PARTS).forEach((name, i) => {
         const t = marked(check(thirds[Math.floor(i / 6)], PARTS[name], ...lookOf(name)), name);
         t.SetHasClass('MwOfHud', !['hud', 'name', 'team', 'status'].includes(name));
         t.SetPanelEvent('onmouseover', () => shown[name].AddClass('MwLit'));    // the preview shows which part it is
         t.SetPanelEvent('onmouseout', () => shown[name].RemoveClass('MwLit'));
+        if (name === 'purchases') tip(marked(slider(row(thirds[2]), 'purchase_time', ' s'), 'purchase_time'), 'How long a notice of a purchase stays');
     });
-    const [border, setBorder] = lookOf('border'), [tint, setTint] = lookOf('border_color');
-    const borderRow = make('Panel', overlay, '', { class: 'MwLook', hittest: 'false' }), wide = marked(row(borderRow, 'Border'), 'border'), dots = marked(make('Panel', borderRow, '', { class: 'MwDots', hittest: 'false' }), 'border_color');
-    const thick = make('Slider', wide, '', { class: 'HorizontalSlider', direction: 'horizontal' }), thickness = label(wide, '', '');
-    thickness.AddClass('MwValue');
-    Object.assign(thick, { min: rules.window.border.min, max: rules.window.border.max, increment: 1 });
-    thick.SetPanelEvent('onvaluechanged', guard(() => { const n = Math.round(thick.value); if (n !== border()) change(() => setBorder(n)); }));
-    controls.push(() => { if (Math.round(thick.value) !== border()) thick.SetValueNoEvents(border()); put(thickness, border() + ' px'); });
+    const [tint, setTint] = lookOf('border_color');
+    const borderRow = make('Panel', overlay, '', { class: 'MwLook', hittest: 'false' }), wide = marked(slider(row(borderRow, 'Border'), 'border', ' px'), 'border'), dots = marked(make('Panel', borderRow, '', { class: 'MwDots', hittest: 'false' }), 'border_color');
     for (const value of ['team', '#FFEFD740', '#FFEFD7', '#000000', '#69E799', '#D4870C', '#4E76C4', '#D73232']) {
         const b = word(dots, 'MwColor', '', () => change(() => setTint(value))), dot = make('Panel', b, '', { class: 'MwDot', hittest: 'false' });
         if (value !== 'team') dot.style.backgroundColor = value; else { dot.AddClass('MwTeam'); tip(b, 'Colour of the team'); }
@@ -1652,9 +1703,10 @@
     }
 
     // ---- the box with the watched player at the top right: the game's, this one or none ---------------------------------------------
-    image(watchBox, 'MwIcon', 'icons/icon_eye.vsvg');
-    const watched = names(watchBox, 'MwBoxName', 'false'), watchedTeam = badge(watched, '', 'MwOfTeam');
-    const boxGear = button(watchBox, 'MwBoxOptions', 'icons/icon_gear.vsvg', keyed('Options', 'options'), toggleOptions);
+    const boxLine = make('Panel', watchBox, '', { hittest: 'false' }), boxBelow = make('Panel', watchBox, '', { hittest: 'false' });
+    image(boxLine, 'MwIcon', 'icons/icon_eye.vsvg');
+    const watched = names(boxLine, 'MwBoxName', 'false'), watchedTeam = badge(boxBelow, 'MwBoxTeam', 'MwOfTeam');
+    const boxGear = button(boxBelow, 'MwBoxOptions', 'icons/icon_gear.vsvg', keyed('Options', 'options'), toggleOptions);
     let theirBox = null;
     function fillBox(on) {
         const kind = !on ? 'game' : state.clean ? 'hidden' : state.box, own = kind === 'own' && !split();       // every part of a split screen has its own name and buttons
@@ -1697,6 +1749,7 @@
         hud.SetHasClass('MwLive', !hud.BHasClass('replay_playback'));
         showButtons();
         showTeams();
+        showPurchases();
         fillBox(on);
         const under = views.filter((v) => v.win.BHasHoverStyle()), near = (v) => v === active || under.includes(v) || !!strip && strip.v === v;
         mainTools.visible = pointed() && !split() && (near(views[0]) || !under.length);
@@ -1758,6 +1811,8 @@
         if (!small.GetChildCount()) buildHud(v);
         else if (live && n && v.bound !== n) buildAbilities(v);
         if (n) v.bound = n;
+        if (v.buyer !== n) for (const notice of boughtBy(v)) notice.DeleteAsync(0);           // another player's
+        v.buyer = n;
         makeRoom(v);
         win.SetHasClass('MwHudOff', !see('hud'));
         for (const part in rules.show) win.SetHasClass('MwNo_' + part, !see(part));
@@ -1803,5 +1858,5 @@
         orders();
     }));
     every(0.1, guard(() => { ticks++; if (!loaded) load(); sit(); settle(); refresh(); sync(); publish(); }));
-    every(1, guard(() => { findCards(); if (waiting) useSetup(waiting); menuEntry(); showHelp(); watchRate(); greet(); save(); }));
+    every(1, guard(() => { findCards(); if (waiting) useSetup(waiting); menuEntry(); showHelp(); measure(); watchRate(); greet(); save(); }));
 })(mwOptions(MW_SETTINGS), MW_STOCK);

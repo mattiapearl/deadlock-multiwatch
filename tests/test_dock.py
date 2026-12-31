@@ -475,11 +475,12 @@ def test_the_page_has_a_control_for_everything_in_the_overlay():
     look = {plain(name): rule for name, rule in build.SETUPS['look'].items()}
     choices = {'box': look['box'], 'teamnames': build.CHOICES['teams']['names']}
     switches = [name for name, rule in look.items() if type(rule['default']) is bool]
-    assert sorted(re.findall(r'data-option="(\w+)" aria-pressed', page)) == sorted([*switches, 'border', 'teamlogos', 'buttons', 'guide'])
-    assert set(look) == {*switches, 'border', 'bordercolor', 'box'}
+    assert sorted(re.findall(r'data-option="(\w+)" aria-pressed', page)) == sorted([*switches, 'purchases', 'border', 'teamlogos', 'buttons', 'guide'])        # purchases: in the drawing and with its time
+    assert set(look) == {*switches, 'border', 'bordercolor', 'box', 'purchasetime'}
     for name, rule in choices.items():
         assert sorted(re.findall(rf'data-option="{name}" data-value="(\w+)"', page)) == sorted(map(plain, rule['values'])), name
-    assert f'data-range="border" min="{look["border"]["min"]}" max="{look["border"]["max"]}"' in page
+    for name in ('border', 'purchasetime'):
+        assert f'data-range="{name}" min="{look[name]["min"]}" max="{look[name]["max"]}"' in page
     assert re.findall(r'data-colors="(\w+)"', page) == re.findall(r'data-pick="(\w+)"', page) == ['bordercolor']
 
 

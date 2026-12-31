@@ -132,6 +132,12 @@ def test_client_with_other_hit_sounds_is_refused(client, place, message):
         patcher.locate(other)
 
 
+def test_client_notices_of_purchases_go_through_the_mod(client):
+    before, after, site, sym = client.before, client.after, client.site, client.sym
+    assert before.target(site['bought'] + 3) == sym['game_bought'] and before.target(site['toast'] + 1) == sym['game_toast']
+    assert after.target(site['bought'] + 3) >= len(before.mem) and after.target(site['toast'] + 1) >= len(before.mem)      # in the added section
+
+
 def test_client_updates_for_every_picture_go_through_the_mod(client):
     """Crosshair, stamina, effects and more register a function for that event; in a window they must see the player of that window"""
     before, after = client.before, client.after
@@ -406,7 +412,7 @@ SETUP = {'name': 'Mid boss', 'key': 'f13', 'split': True, 'tiles': 'main', 'soun
          'views': [{'player': 0, 'place': '', 'camera': '', 'look': {}}, {'player': 7, 'place': '', 'camera': '-120 3500 700.5 25 -90.25', 'look': {'hud': False}}]}
 
 
-SIMPLE = {name: False for name in ('level', 'souls', 'active_items', 'passive_items', 'items', 'buffs', 'crosshair', 'stamina', 'casts')}
+SIMPLE = {name: False for name in ('level', 'souls', 'active_items', 'passive_items', 'items', 'buffs', 'crosshair', 'stamina', 'casts', 'purchases')}
 STREAM = {'border': 2, 'border_color': 'team', 'box': 'hidden'}
 
 
@@ -606,7 +612,7 @@ def test_mistakes_in_the_settings_are_named(settings, words):
 
 def test_settings_file_of_the_version_without_options_still_works():
     chosen = build.choices({'window': {'open': False, 'x': 5}, 'keys': {'toggle': 'n'}})
-    assert (chosen['window']['open'], chosen['window']['x'], chosen['window']['box'], chosen['keys']['toggle'], chosen['show']['name']) == (False, 5, 'game', 'n', True)
+    assert (chosen['window']['open'], chosen['window']['x'], chosen['window']['box'], chosen['keys']['toggle'], chosen['show']['name']) == (False, 5, 'own', 'n', True)
     assert (chosen['keys']['add'], chosen['keys']['split']) == ('', 'l')       # n was free in that version
 
 
@@ -988,6 +994,45 @@ def test_crosshair_stamina_and_cast_bars_can_be_left_out(ui, off, seen):
     out = ui("key('l'); for (const k of [0, 1]) out.push(find('MwSight', k).Children().filter((p) => p.style.opacity !== '0').map((p) => p.id))",
              {'show': {off: False}} if off else {})
     assert out == [seen] * 2
+
+
+BOUGHT = """const buy = (view, cls = 'QuickbuyPurchaseToast') => { const p = new Panel('Panel', find('ToastManager'), 'toast'); p.AddClass(cls); p.SetAttributeInt('mw_view', view + 1); wait(.2); };
+    const notices = () => [find('ToastManager'), find('MwBoughtMain'), find('MwBought', 0), find('MwBought', 1)].map((p) => p.children.length);"""
+
+
+def test_a_purchase_is_shown_in_the_view_of_its_player(ui):
+    code = BOUGHT + "key('l'); buy(0); out.push(notices()); buy(1); buy(1); out.push(notices()); buy(0, 'AchievementToast'); out.push(notices())"
+    assert ui(code) == [[0, 0, 1, 0], [0, 0, 1, 2], [1, 0, 1, 2]]
+
+
+def test_the_main_view_over_the_whole_screen_has_its_notices_in_the_games_place(ui):
+    assert ui(BOUGHT + "key('n'); buy(0); buy(1); out.push(notices())") == [[0, 1, 0, 1]]
+
+
+def test_a_notice_disappears_with_its_player(ui):
+    assert ui(BOUGHT + "key('l'); buy(0); buy(1); pick(9); wait(.3); out.push(notices())") == [[0, 0, 1, 0]]
+
+
+@pytest.mark.parametrize('seconds', [1, 5, 12])
+@pytest.mark.parametrize('split', [True, False])
+def test_a_notice_of_a_purchase_ends_after_the_chosen_time(ui, split, seconds):
+    code = f"key('{'l' if split else 'n'}'); buy(0); buy(1); wait({seconds} - .7); out.push(notices()); wait(.6); out.push(notices())"
+    assert ui(BOUGHT + code, {'window': {'purchase_time': seconds}}) == [[0, 0, 1, 1] if split else [0, 1, 0, 1], [0] * 4]
+
+
+def test_every_view_can_have_its_own_time_for_purchases(ui):
+    code = "key('l'); order('look 1 purchasetime 2'); buy(0); buy(1); wait(3); out.push(notices()); wait(3); out.push(notices())"
+    assert ui(NOW + BOUGHT + code) == [[0, 0, 1, 0], [0] * 4]
+
+
+@pytest.mark.parametrize('on', [True, False])
+def test_purchases_of_the_main_view_over_the_whole_screen_can_be_left_out(ui, on):
+    assert ui(BOUGHT + "buy(0); out.push(find('MwBoughtMain').visible)", {'show': {'purchases': on}}) == [on]
+
+
+@pytest.mark.parametrize('on', [True, False])
+def test_purchases_can_be_left_out(ui, on):
+    assert ui("key('l'); out.push([0, 1].map((k) => find('MwWindow' + k).BHasClass('MwNo_purchases')))", {'show': {'purchases': on}}) == [[not on] * 2]
 
 
 def test_effects_of_the_main_player_stay_in_the_main_picture(ui):
@@ -1518,12 +1563,12 @@ def test_orders_of_the_dock(ui, given, there):
 @pytest.mark.parametrize('orders, name, value', [
     (['set buffs'], 'buffs', False), (['set buffs', 'set buffs'], 'buffs', True), (['set crosshair off'], 'crosshair', False), (['set stamina on'], 'stamina', True), (['set activeitems off'], 'activeitems', False),
     (['set hud off'], 'hud', False), (['set border 0'], 'border', 0), (['set border 8'], 'border', 8), (['set border 8', 'set border'], 'border', 0), (['set border 8', 'set border', 'set border'], 'border', 8), (['set shadow'], 'shadow', False),
-    (['set bordercolor team'], 'bordercolor', 'team'), (['set bordercolor 69e799'], 'bordercolor', '#69E799'), (['set bordercolor 69e79980'], 'bordercolor', '#69E79980'), (['set box'], 'box', 'own')])
+    (['set bordercolor team'], 'bordercolor', 'team'), (['set bordercolor 69e799'], 'bordercolor', '#69E799'), (['set bordercolor 69e79980'], 'bordercolor', '#69E79980'), (['set box'], 'box', 'hidden')])
 def test_an_order_changes_the_look_for_now(ui, orders, name, value):
     """all views look like that until another scene comes"""
     out = ui(NOW + "const kept = JSON.stringify(save());" + ''.join(f'order({json.dumps(text)}); ' for text in orders) +
              f"out.push(state().options.{name}, state().changed, kept === JSON.stringify(save()), root.attributes.mw_order_refused || 0); order('setup 2'); out.push(state().options.{name}, state().changed)")
-    before = {'border': 1, 'bordercolor': '#FFEFD740', 'box': 'game'}.get(name, True)
+    before = {'border': 1, 'bordercolor': '#FFEFD740', 'box': 'own'}.get(name, True)
     assert out == [value, value != before, True, 0, before, False]
 
 
@@ -1535,7 +1580,7 @@ def test_an_order_sets_an_option(ui, given, group, name, value):
 @pytest.mark.parametrize('given', ['set', 'set width 800', 'set open off', 'set split on', 'set sound 1', 'set scene 3', 'set constructor', 'set proto on', 'set border 9', 'set border 1x', 'set border 1 2',
                                    'set buffs maybe', 'set buffs 1', 'set bordercolor', 'set bordercolor red', 'set bordercolor fff', 'set bar left', 'set activeitems off now'])
 def test_an_option_that_does_not_exist_changes_nothing(ui, given):
-    out = ui(NOW + f"const before = [JSON.stringify(save()), state()]; order({json.dumps(given)}); out.push(before[0] === JSON.stringify(save()), JSON.stringify(before[1]) === JSON.stringify(state()), root.attributes.mw_order_refused)")
+    out = ui(NOW + f"wait(3); const before = [JSON.stringify(save()), state()]; order({json.dumps(given)}); out.push(before[0] === JSON.stringify(save()), JSON.stringify(before[1]) === JSON.stringify(state()), root.attributes.mw_order_refused)")
     assert out == [True, True, 1]
 
 
@@ -1642,7 +1687,7 @@ def test_names_of_the_teams_stand_under_their_souls(ui):
 
 def test_team_beside_the_name_of_a_player(ui):
     """in the picture of a view, and in our box for the main view; nothing for a team without a name and a logo"""
-    out = ui(TEAMS + '''const clubs = () => [find('MwCalledTeam', 1), find('MwBoxName').FindChildrenWithClassTraverse('MwOfTeam')[0]].map((p) => p.BHasClass('MwEmpty') ? null : badge(p).slice(1)), off = () => find('MwWindow1').BHasClass('MwNo_team');
+    out = ui(TEAMS + '''const clubs = () => [find('MwCalledTeam', 1), find('MwBoxTeam')].map((p) => p.BHasClass('MwEmpty') ? null : badge(p).slice(1)), off = () => find('MwWindow1').BHasClass('MwNo_team');
         key('n'); out.push(clubs()); order('player 8 1'); out.push(clubs()); order('set teamnames off'); out.push(clubs(), off()); order('set team off'); out.push(off());''',
              {'window': {'box': 'own'}, 'teams': {'name_1': 'Rats', 'name_2': 'Cats', 'logo_2': CATS, 'logos': True}}, logos=LOGOS)
     rats, cats, logo = ['', 'Rats'], [PICTURE.format(CATS), 'Cats'], [PICTURE.format(CATS), '']
@@ -1682,7 +1727,7 @@ def test_the_winner_has_the_name_of_the_team(ui, names, said):
 
 @pytest.mark.parametrize('given', ['setup update 0x3', 'setup update 3e0', 'setup update 99', 'setup update 3 4', 'setup 3 4', 'setup constructor', 'setup save all', 'hud 1', 'clean off', 'add 3', 'next 2', 'player 0x5', 'free 1 1'])
 def test_orders_with_a_mistake_change_nothing(ui, given):
-    out = ui(NOW + f"const before = [JSON.stringify(save()), state()]; order({json.dumps(given)}); out.push(before[0] === JSON.stringify(save()), JSON.stringify(before[1]) === JSON.stringify(state()), root.attributes.mw_order_refused)")
+    out = ui(NOW + f"wait(3); const before = [JSON.stringify(save()), state()]; order({json.dumps(given)}); out.push(before[0] === JSON.stringify(save()), JSON.stringify(before[1]) === JSON.stringify(state()), root.attributes.mw_order_refused)")
     assert out == [True, True, 1]
 
 
@@ -1707,7 +1752,7 @@ def test_no_orders_without_a_match(ui):
 
 
 def test_what_the_dock_gets_to_know(ui):
-    out = ui(NOW + "out.push(root.attributes.mw_state || ''); key('f9'); key('e'); hud.all().find((p) => p.attributes.mw_slot === 1).AddClass('Dead'); out.push(state()); const n = root.attributes.mw_states; wait(3); out.push(root.attributes.mw_states - n)")
+    out = ui(NOW + "out.push(root.attributes.mw_state || ''); key('f9'); key('e'); hud.all().find((p) => p.attributes.mw_slot === 1).AddClass('Dead'); out.push(state()); const n = root.attributes.mw_states; wait(3); out.push(root.attributes.mw_states - n)".replace('const n', 'wait(6); const n'))
     assert out[0] == '' and out[2] == 0, 'only for a dock, and only when something changed'
     now = out[1]
     assert {k: now[k] for k in ('blocked', 'selected', 'sound', 'windows', 'split', 'larger', 'hud', 'clean', 'messages', 'max', 'setup')} == \
@@ -1715,6 +1760,32 @@ def test_what_the_dock_gets_to_know(ui):
     assert [v['player'] for v in now['views']] == [1, 2, 3] and [[v[k] for k in 'xywh'] for v in now['views']] == [[0, 0, 160, 240], [160, 0, 80, 120], [160, 120, 80, 120]]
     assert len(now['players']) == 12 and now['players'][0] == {'n': 1, 'hero': 'Hero 1', 'name': now['players'][0]['name'], 'team': 0, 'dead': 1 == 1}
     assert [s['name'] for s in now['setups']][:3] == ['Main view only', 'One window', 'Side by side'] and now['setups'][2]['key'] == 'F8' and len(now['setups'][4]['views']) == 6
+
+
+def rates(ui, code):
+    return ui(NOW + "const rates = () => state().setups.slice(0, 5).map((s) => s.fps); const run = (fps, s = 40) => { root.attributes.mw_time = Math.round(1e6 / fps); wait(s); }; key('f5');" + code)
+
+
+def test_the_dock_gets_to_know_the_frame_rate_of_every_view(ui):
+    out = ui(NOW + "key('f8'); root.attributes.mw_time = 8000; find('MwWindow1').SetAttributeInt('mw_time', 20000); wait(.3); out.push(state().views.map((v) => v.fps))")
+    assert out == [[125, 50]]
+
+
+def test_expected_frame_rates_are_measured_ones_or_follow_from_them(ui):
+    """scenes 1 to 5: 144, 114, 113, 94 and 53 in the table of the README; this computer has half of that, then 60 with two views side by side"""
+    out = rates(ui, "run(72); out.push(rates()); key('f8'); run(60); out.push(rates())")
+    assert out[0] == [[72, True], [57, False], [56, False], [47, False], [26, False]]
+    assert out[1] == [[72, True], [60, False], [60, True], [50, False], [28, False]]
+
+
+def test_a_scene_is_expected_to_lie_between_those_with_less_and_with_more_to_draw(ui):
+    """a limit of 60 frames per second, which only six views do not reach"""
+    out = rates(ui, "run(60); key('f10'); run(50); out.push(rates())")
+    assert out == [[[60, True], [58, False], [58, False], [56, False], [50, True]]]
+
+
+def test_the_first_seconds_of_a_scene_are_not_measured(ui):
+    assert rates(ui, "run(100); key('f8'); run(100, 2); out.push(rates()[2][1]); run(50, 10); out.push(rates()[2])") == [False, [50, True]]
 
 
 def test_the_dock_gets_to_know_scenes_cameras_and_looks(ui):
@@ -1837,6 +1908,14 @@ def test_gameinfo_puts_the_second_folder_first_and_writes_only_there():
     assert text.endswith(GAMEINFO[GAMEINFO.index('\t\t"UserSettingsPathID"'):])
 
 
+def test_the_file_as_valve_delivers_it_keeps_the_game_as_a_mod_folder():
+    """it has only Game lines. The game looks for its default keys in the folders called Mod: with ours alone it ends at the start"""
+    stock = re.sub(r'\t\t\t(Mod|Write|AddonRoot|Game +citadel/grimoire).*\n', '', GAMEINFO).replace('Game                core', 'Game citadel\n\t\t\tGame core')
+    text = play.gameinfo(stock, pathlib.Path('C:/Steam/Deadlock/game'), pathlib.Path('C:/mod/game'))
+    assert re.findall(r'^\s*(Mod ".*")$', text, re.M) == ['Mod "citadel"', 'Mod "../../Steam/Deadlock/game/citadel"']
+    assert text.index('Mod "citadel"') < text.index('Game "../../Steam/Deadlock/game/citadel"')
+
+
 @pytest.mark.parametrize('folder, game, place', [('game', 'C:/Deadlock/game', 'C:/mods/multiwatch/game'), ('game', 'c:/Deadlock/game', 'C:/mods/multiwatch/game'),
                                                  ('game', 'D:/Deadlock/game', 'D:/deadlock-multiwatch'), ('', 'D:/Deadlock/game', 'D:/deadlock-multiwatch'),
                                                  ('D:/mine', 'D:/Deadlock/game', 'D:/mine'), ('../other', 'D:/Deadlock/game', 'C:/mods/other'), ('game', None, 'C:/mods/multiwatch/game')])
@@ -1907,14 +1986,6 @@ def test_a_game_update_reaches_the_second_folder(small):
     assert (folder / 'citadel/bin/win64/client.dll').read_text() == 'changed newer version'
     assert not (folder / 'bin/win64/old.dll').exists()
     assert (folder / 'citadel/cfg/multiwatch_window.txt').exists()
-
-def test_the_file_as_valve_delivers_it_keeps_the_game_as_a_mod_folder():
-    """it has only Game lines. The game looks for its default keys in the folders called Mod: with ours alone it ends at the start"""
-    stock = re.sub(r'\t\t\t(Mod|Write|AddonRoot|Game +citadel/grimoire).*\n', '', GAMEINFO).replace('Game                core', 'Game citadel\n\t\t\tGame core')
-    text = play.gameinfo(stock, pathlib.Path('C:/Steam/Deadlock/game'), pathlib.Path('C:/mod/game'))
-    assert re.findall(r'^\s*(Mod ".*")$', text, re.M) == ['Mod "citadel"', 'Mod "../../Steam/Deadlock/game/citadel"']
-    assert text.index('Mod "citadel"') < text.index('Game "../../Steam/Deadlock/game/citadel"')
-
 
 
 def test_a_version_that_does_not_fit_changes_nothing(small, monkeypatch):
@@ -2449,6 +2520,12 @@ def test_time_of_a_frame(native, fps):
     assert abs(said - 1e6 / fps) < 20
 
 
+def test_time_of_a_frame_of_a_view(native):
+    """counted by itself, and nothing for a view that is not drawn"""
+    out = steps(native, '1:mw_want=4', 'run 200 100', '?1:mw_time', '?r:mw_time', '1:drawn=0', 'run 200 100', '?1:mw_time', '?r:mw_time')
+    assert [round(int(t), -2) for t in out] == [10000, 10000, 0, 10000]
+
+
 def steps(native, *step):
     """plays the steps with the made-up game of native_test.c (player 4 at 100 200 50, looks along x) and returns what they print"""
     r = subprocess.run([native, 'steps', *step], capture_output=True, text=True)
@@ -2584,6 +2661,27 @@ def test_place_the_sound_is_heard_from(native, chosen, ears):
 def test_nobodys_ears_at_a_free_camera(native):
     """the last number says whose own shots and steps are heard as the player hears them"""
     assert [t.split()[-1] for t in steps(native, '1:mw_want=4', 'r:mw_sound=1', 'run 8 100', 'ears', '1:mw_free=2', 'run 2 100', 'ears', '1:mw_free=0', '1:mw_want=9', 'run 2 100', 'ears')] == ['3', '-1', '8']
+
+
+def test_purchases_are_announced_for_the_player_of_every_view(native):
+    """with the sound only for the view that is heard, and for nobody who has no view"""
+    assert steps(native, '1:mw_want=4', 'run 8 100', 'buys 0', 'buys 4', 'buys 9', 'r:mw_sound=1', 'run 2 100', 'buys 0', 'buys 4') == ['loud .', 'silent .', '.', 'silent .', 'loud .']
+    assert steps(native, '1:mw_want=4', 'run 8 100', '1:mw_free=2', 'run 2 100', 'buys 4', '1:mw_free=0', '1:drawn=0', 'run 30 100', 'buys 4', 'menu', 'run 2 100', 'buys 0') == ['.', '.', 'loud .']
+
+
+BOTH_DEAD = '1:mw_want=4', '4 dies', '9 dies', '9 gets 7', 'run 8 100'       # view 1 shows player 4, nobody watches player 9
+
+
+def test_a_dead_players_purchase_is_announced_only_for_that_player(native):
+    """the game does not name a dead buyer and takes every dead player for it: the one who has the item since the last picture is the buyer"""
+    assert steps(native, *BOTH_DEAD, '4 gets 7', 'nobody buys 7', '9 gets 8', 'nobody buys 8') == ['silent .', '.']
+    assert steps(native, *BOTH_DEAD, '9 gets 8', '4 gets 8', 'nobody buys 8', 'nobody buys 8') == ['silent .', '.']           # both in the same picture
+    assert steps(native, *BOTH_DEAD, '4 gets 7', 'run 2 100', '9 loses 7', 'nobody sells 7', '4 loses 7', 'nobody sells 7') == ['.', 'silent .']
+    assert steps(native, *BOTH_DEAD, 'nobody buys 7', '4 gets 8', 'run 2 100', 'nobody buys 8') == ['.', '.']                 # nobody has it since then
+
+
+def test_a_dead_players_purchase_reaches_the_main_view_only_with_that_player_in_it(native):
+    assert steps(native, *BOTH_DEAD[1:], 'main 4', '4 gets 8', 'nobody buys 8', '9 gets 5', 'nobody buys 5') == ['loud .', '.']
 
 
 def test_hits_are_heard_of_the_player_whose_view_it_is(native):
