@@ -142,6 +142,8 @@ def gameinfo(text, game, folder):
         m = re.match(r'\s*"?(\w+)"?\s+(?:"([^"]+)"|([^\s"/]\S*))', line)
         if m and m[1].lower() not in ('write', 'addonroot', 'officialaddonroot'):
             lines.append(f'{m[1]} "{normal}/{m[2] or m[3]}"')
+    if not any(line.startswith(f'Mod "{normal}/') for line in lines):           # Valve's own file has only Game lines: with our folder as the only Mod the game finds no default keys and ends
+        lines.append(f'Mod "{normal}/citadel"')
     return text[:block.start(1)] + ''.join(f'\n\t\t\t{x}' for x in lines) + '\n\t\t' + text[block.end(1):]
 
 

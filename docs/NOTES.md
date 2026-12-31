@@ -57,7 +57,8 @@ flowchart TD
 
 ## The second game folder
 
-- Only the programs (`bin/win64`, `citadel/bin/win64`), `gameinfo.gi`, `steam.inf` and our files are in it. In `gameinfo.gi` its own folders come first,
+- Only the programs (`bin/win64`, `citadel/bin/win64`), `gameinfo.gi`, `steam.inf` and our files are in it. Valve's `gameinfo.gi` only has `Game` entries in
+  `SearchPaths`. Without a `Mod` entry for the original `citadel` folder, the game exits on startup ("Unable to read default keybinding configuration"), so `play.py` adds one. In `gameinfo.gi` its own folders come first,
   then every folder of the normal installation. The game puts its own folder before each of these paths, so they must be relative: same drive.
   With the mod on another drive the folder is therefore `deadlock-multiwatch` on the game's drive, unless `settings.json` names a place.
 - `play.py` waits until somebody is signed in to Steam (`ActiveUser` in the registry is not 0) and starts Steam for that if it has to. For a minute after

@@ -1908,6 +1908,14 @@ def test_a_game_update_reaches_the_second_folder(small):
     assert not (folder / 'bin/win64/old.dll').exists()
     assert (folder / 'citadel/cfg/multiwatch_window.txt').exists()
 
+def test_the_file_as_valve_delivers_it_keeps_the_game_as_a_mod_folder():
+    """it has only Game lines. The game looks for its default keys in the folders called Mod: with ours alone it ends at the start"""
+    stock = re.sub(r'\t\t\t(Mod|Write|AddonRoot|Game +citadel/grimoire).*\n', '', GAMEINFO).replace('Game                core', 'Game citadel\n\t\t\tGame core')
+    text = play.gameinfo(stock, pathlib.Path('C:/Steam/Deadlock/game'), pathlib.Path('C:/mod/game'))
+    assert re.findall(r'^\s*(Mod ".*")$', text, re.M) == ['Mod "citadel"', 'Mod "../../Steam/Deadlock/game/citadel"']
+    assert text.index('Mod "citadel"') < text.index('Game "../../Steam/Deadlock/game/citadel"')
+
+
 
 def test_a_version_that_does_not_fit_changes_nothing(small, monkeypatch):
     game, folder, update = small
