@@ -87,7 +87,7 @@ To use the command line, open the Multiwatch folder in File Explorer, type `cmd`
 
 Extract the new ZIP over the old folder. Your in-game settings carry over, but the ZIP **overwrites `settings.json`**. Back it up first if you've edited it.
 
-If you use Git, run `git clone https://github.com/DeadlockNightShift/ns-multiview-pip-546801.git` once, then `git pull` for updates.
+If you use Git, run `git clone https://github.com/mattiapearl/deadlock-multiwatch.git` once, then `git pull` for updates.
 
 #### Where the files go
 
@@ -553,3 +553,4 @@ Regular Deadlock has the same replay issues.
 - Tests require [Node.js](https://nodejs.org) and pytest. Run `pip install pytest`, then `python -m pytest -q tests`.
 - To rebuild the C code, install Visual Studio and run `native\build.bat`.
 - Player names are blurred in the screenshots. You can still read them above players and in the dock in the video.
+- Multiwatch is open source under the [MIT license](LICENSE).

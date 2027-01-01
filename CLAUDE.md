@@ -19,5 +19,5 @@
 - `MW_DEV=<script>` for `build.py` appends a script to the window's script (live console for development).
 - `tools/logos.py`: PNG files of the folder `logos/` (not in git) as team logos, packed at every start; how the team names work is in docs/NOTES.md, "Team names and logos"
 - `tools/disrange.py` and `tools/xref.py`: small helpers to look into a DLL (disassemble a range, find references).
-- Repository: https://github.com/DeadlockNightShift/ns-multiview-pip-546801 (private, branch `main`). `old/` on the first author's computer (first version, with pictures that show real names and possibly bytes of the game) stays out of it.
+- Repository: https://github.com/mattiapearl/deadlock-multiwatch (public, MIT, branch `master`); the team has a private copy. `old/` on the first author's computer (first version, with pictures that show real names and possibly bytes of the game) stays out of it.
 - Pictures for the docs: blur the names of real players and the match number.
